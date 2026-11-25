@@ -1,5 +1,8 @@
-# Local copies of the sales data (the 1M-row file is too big for GitHub)
-data/
+# The 1M-row course file is over GitHub's 100 MB file limit: keep it local and in S3
+data/sales_1m.csv
+
+# Untouched course files (the committed 10k and 100k files have duplicates added)
+data/original/
 
 # Lambda upload bundles
 *.zip

@@ -1,0 +1,3 @@
+# Store data files byte for byte, so every teammate uploads identical test files
+*.csv -text
+*.db binary
