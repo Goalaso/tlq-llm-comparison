@@ -1,0 +1,23 @@
+# Local copies of the sales data (the 1M-row file is too big for GitHub)
+data/
+
+# Lambda upload bundles
+*.zip
+build/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Credentials
+.env
+.aws/
+*.pem
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
