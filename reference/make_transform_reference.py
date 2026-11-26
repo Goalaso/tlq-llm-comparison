@@ -69,6 +69,7 @@ def main(input_path, output_path):
 
     print(f"rows_in={len(rows)} rows_out={len(output_rows)} duplicates_dropped={duplicates}")
     print(f"wrote {output_path}")
+    return len(rows), len(output_rows)
 
 
 if __name__ == "__main__":

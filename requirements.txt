@@ -1,0 +1,2 @@
+# [crt] is needed to use credentials from `aws login`
+boto3[crt]

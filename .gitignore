@@ -4,6 +4,16 @@ data/sales_1m.csv
 # Untouched course files (the committed 10k and 100k files have duplicates added)
 data/original/
 
+# Each person's own bucket settings, and what run_check.py downloads
+run_settings.json
+runs/
+
+# Big reference files: rebuild them locally and upload with run_check.py setup
+reference/transformed_sales_1m.csv
+reference/transformed_sales_100k.csv
+reference/sales_1m.db
+reference/sales_100k.db
+
 # Lambda upload bundles
 *.zip
 build/

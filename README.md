@@ -33,11 +33,36 @@ log.csv           one row per model per prompt version
 
 Don't edit `saaf_wrapper.py` or `Inspector.py`. They must be identical in all 9 functions.
 
+## Running and checking a version
+
+After uploading a model's code, `reference/run_check.py` runs all three checks and writes the log row:
+
+```
+python reference/run_check.py transform claude v2 --recorded "Claude Sonnet 4.6" --log
+python reference/run_check.py load gemini v1 --log
+python reference/run_check.py transform gemini v2 --run 2 --log    (consistency rerun)
+```
+
+It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S3, runs `check.py`, and then runs the 1M file to check that it finishes. It stops at the first failed check (Runs, Correct or Finishes) and prints the log row; `--log` also adds the row to `log.csv`. Everything it downloads goes in `runs/`, which git ignores. Claude needs `--recorded` with the exact name from its model picker; ChatGPT and Gemini use the protocol's wording by default.
+
+One-time setup:
+
+1. `pip install -r requirements.txt`
+2. `aws configure` with an access key from your own AWS account
+3. Copy `run_settings.example.json` to `run_settings.json` and put in your bucket name (git ignores it)
+4. `python reference/run_check.py setup` uploads the data files and reference files to your bucket
+5. Test your setup before any model code: zip `saaf/saaf_wrapper.py`, `saaf/Inspector.py`, `reference/make_transform_reference.py` and `saaf/test_lambda_function.py` (renamed to `lambda_function.py`), upload it to one of your functions, and run `python reference/run_check.py transform <model> v0 --sizes 10k`. A PASS means the wrapper, your role's S3 access and the scripts all work. The test runs as a Transform, so Load and Query owners create a temporary `tlq-transform-claude` function with the same settings for it, and delete it afterwards. If you see `Missing Dependency ... botocore[crt]`, rerun step 1.
+
+Load's 1M run reads `reference/transformed_sales_1m.csv` from S3. It's too big for git, so build it once with `python reference/make_transform_reference.py data/sales_1m.csv reference/transformed_sales_1m.csv` and run setup again.
+
+The event payloads in `run_check.py` follow the protocol's draft. If the team changes them, update the "Event payloads" section at the top of the script.
+
 ## Scripts
 
 - `saaf/saaf_wrapper.py`: the Lambda handler for all 9 functions. It runs the model's `lambda_handler` under SAAF. The model's return value comes back under `result`; if it raises, the response has `error` and `traceback` instead.
 - `reference/make_transform_reference.py`: builds the Transform reference output from a raw sales CSV.
-- `reference/check.py`: compares a function's output to its reference and prints PASS or the first mismatch:
+- `reference/run_check.py`: runs a deployed function and checks it (above).
+- `reference/check.py`: compares a function's output to its reference and prints PASS or the first mismatch. `run_check.py` calls it for you; run it by hand only on a file you downloaded yourself:
 
 ```
 python reference/check.py transform <output.csv> reference/transformed_sales_10k.csv
