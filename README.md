@@ -10,6 +10,7 @@ The full rules are in the TLQ LLM Testing Protocol doc. This README covers where
 prompts/          T_v1.md, T_v2.md, ... L_v1.md, ... Q_v1.md, ...
 reference/        reference outputs, query_requests.json, check.py
 saaf/             saaf_wrapper.py, Inspector.py
+aws/              tlq-s3-access.json (S3 policy for the Lambda role)
 code/<model>/     T_v1.py, T_v2.py, ... one file per response
 chats/<model>/    exported or copy-pasted full chat per run
 log.csv           one row per model per prompt version
@@ -23,6 +24,14 @@ log.csv           one row per model per prompt version
 - **Code:** `code/<model>/<F>_v<N>.py`, the model's first response saved exactly as it came back.
 - **Chats:** `chats/<model>/<F>_v<N>.md` (or `.txt`), the full chat for that run.
 - **Lambda functions:** `tlq-<function>-<model>`, for example `tlq-transform-claude`.
+
+## AWS setup (in your own account)
+
+Use the same region for everything (the protocol uses us-east-2).
+
+1. **Bucket:** create `tlq-team6-<your-suffix>` with the default settings (public access blocked, versioning off).
+2. **Role:** in IAM, create a role for the Lambda service named `tlq-team6-lambda-role` with the `AWSLambdaBasicExecutionRole` managed policy. Then open the role, choose Add permissions → Create inline policy → JSON, paste `aws/tlq-s3-access.json` with your bucket name in both places, and name it `tlq-s3-access`. On an AWS Academy Learner Lab, use the existing LabRole instead.
+3. **Functions:** create `tlq-<function>-claude`, `-chatgpt` and `-gemini` for your function. Author from scratch, Python 3.12, x86_64, the existing role above. Then set Configuration → General configuration to 2048 MB memory, 1024 MB ephemeral storage and a 15 min timeout, and Code → Runtime settings → Handler to `saaf_wrapper.handler`.
 
 ## Deploying a version
 
@@ -48,10 +57,12 @@ It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S
 One-time setup:
 
 1. `pip install -r requirements.txt`
-2. `aws configure` with an access key from your own AWS account
+2. `aws login` to sign in to your own AWS account (needs AWS CLI 2.32 or later; add `--remote` if the browser doesn't open). Sessions last up to 12 hours, so sign in again when commands report an expired session.
 3. Copy `run_settings.example.json` to `run_settings.json` and put in your bucket name (git ignores it)
 4. `python reference/run_check.py setup` uploads the data files and reference files to your bucket
 5. Test your setup before any model code: zip `saaf/saaf_wrapper.py`, `saaf/Inspector.py`, `reference/make_transform_reference.py` and `saaf/test_lambda_function.py` (renamed to `lambda_function.py`), upload it to one of your functions, and run `python reference/run_check.py transform <model> v0 --sizes 10k`. A PASS means the wrapper, your role's S3 access and the scripts all work. The test runs as a Transform, so Load and Query owners create a temporary `tlq-transform-claude` function with the same settings for it, and delete it afterwards. If you see `Missing Dependency ... botocore[crt]`, rerun step 1.
+
+If you created your role before `s3:AbortMultipartUpload` was added to `aws/tlq-s3-access.json`, update your inline policy to match. Without it, model code that uploads large files in parts can hit an access error when it cleans up after a failure.
 
 Load's 1M run reads `reference/transformed_sales_1m.csv` from S3. It's too big for git, so build it once with `python reference/make_transform_reference.py data/sales_1m.csv reference/transformed_sales_1m.csv` and run setup again.
 

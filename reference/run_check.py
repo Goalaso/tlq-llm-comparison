@@ -30,7 +30,7 @@ Options:
 
 Before the first run:
   pip install -r requirements.txt
-  aws configure                         (your own AWS account's keys)
+  aws login                             (sign in to your own AWS account)
   copy run_settings.example.json run_settings.json, and set your bucket
 
 Upload the model's code to its function before running this; the script only
