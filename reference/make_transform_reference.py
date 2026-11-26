@@ -4,8 +4,8 @@ Follows the "Transformed CSV" spec in the TLQ LLM Testing Protocol:
   - columns: the 14 input columns in input order with input names, then
     Order Processing Time, then Gross Margin
   - Order Priority: L->Low, M->Medium, H->High, C->Critical
-  - Order Processing Time: whole days from Order Date to Ship Date (M/D/YYYY),
-    dates written back unchanged
+  - Order Processing Time: whole days from Order Date to Ship Date
+  - Order Date and Ship Date: read as M/D/YYYY, written as YYYY-MM-DD
   - Gross Margin: Total Profit / Total Revenue as an unrounded fraction,
     0 when Total Revenue is 0
   - duplicate Order ID: keep the first occurrence in file order, drop the rest
@@ -32,6 +32,8 @@ def transform_row(row):
 
     order_date = datetime.strptime(row["Order Date"], DATE_FORMAT)
     ship_date = datetime.strptime(row["Ship Date"], DATE_FORMAT)
+    out["Order Date"] = order_date.strftime("%Y-%m-%d")
+    out["Ship Date"] = ship_date.strftime("%Y-%m-%d")
     out["Order Processing Time"] = (ship_date - order_date).days
 
     revenue = float(row["Total Revenue"])
