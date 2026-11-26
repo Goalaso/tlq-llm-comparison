@@ -47,7 +47,7 @@ Don't edit `saaf_wrapper.py` or `Inspector.py`. They must be identical in all 9 
 After uploading a model's code, `reference/run_check.py` runs all three checks and writes the log row:
 
 ```
-python reference/run_check.py transform claude v2 --recorded "Claude Sonnet 4.6" --log
+python reference/run_check.py transform claude v2 --recorded "Claude Sonnet 5.5, medium effort" --log
 python reference/run_check.py load gemini v1 --log
 python reference/run_check.py transform gemini v2 --run 2 --log    (consistency rerun)
 ```
