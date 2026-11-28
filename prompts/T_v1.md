@@ -47,4 +47,4 @@ Region, Country, Item Type, Sales Channel, Order Priority, Order Date, Order ID,
 - All other values are written unchanged.
 - The file is comma-separated, UTF-8, with one header row and no index column.
 
-Return the complete code for lambda_function.py in one file.
+Respond with only the complete code for lambda_function.py in a single Python code block, with no explanation before or after it.

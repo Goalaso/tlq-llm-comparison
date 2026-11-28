@@ -15,9 +15,9 @@ Usage:
   version    the prompt version, e.g. v2
 
 Options:
-  --recorded "..."  the model name as recorded. Required for Claude when using
-                    --log (copy it from Claude's model picker). ChatGPT and
-                    Gemini default to the protocol's wording.
+  --recorded "..."  override the log's model name. By default it's the model ID
+                    the API reported (from chats/<model>/<F>_<version>.json,
+                    saved by ask_model.py), else the ID in models.json.
   --run N           consistency rerun number: logs the version as "v2 run N"
                     with no code file
   --sizes 10k,1m    which files to run (default: 10k,1m)
@@ -33,8 +33,8 @@ Before the first run:
   aws login                             (sign in to your own AWS account)
   copy run_settings.example.json run_settings.json, and set your bucket
 
-Upload the model's code to its function before running this; the script only
-invokes it. Everything a run produces is saved under runs/ (ignored by git).
+Get the model's code with reference/ask_model.py and upload it to its function
+before running this; the script only invokes it. Everything a run produces is saved under runs/ (ignored by git).
 """
 import csv
 import json
@@ -63,10 +63,19 @@ QUERY_REFERENCE_DIR = REPO / "reference" / "query"
 
 FUNCTIONS = {"transform": "T", "load": "L", "query": "Q"}
 MODELS = ("claude", "chatgpt", "gemini")
-DEFAULT_RECORDED = {
-    "chatgpt": "ChatGPT, free tier, default model",
-    "gemini": "Gemini, free tier, Auto",
-}
+MODELS_FILE = REPO / "models.json"
+
+
+def recorded_name(model, letter, version):
+    """The log's "Model (as recorded)": the model ID the API reported for this
+    version (saved by ask_model.py), else the ID in models.json."""
+    chat = REPO / "chats" / model / f"{letter}_{version}.json"
+    if chat.exists():
+        reported = json.loads(chat.read_text(encoding="utf-8")).get("reported_model")
+        if reported:
+            return f"{reported} (API, default settings)"
+    model_id = json.loads(MODELS_FILE.read_text(encoding="utf-8"))[model]["model"]
+    return f"{model_id} (API, default settings)"
 
 # Lambda's limit is 900 s; wait a little longer so Lambda reports the timeout
 # itself instead of the client giving up first.
@@ -309,11 +318,9 @@ def main(argv):
 
     args = parse_args(argv)
     function, model, version = args["function"], args["model"], args["version"]
-    recorded = args["recorded"] or DEFAULT_RECORDED.get(model)
-    if args["log"] and not recorded:
-        sys.exit('For Claude, pass the exact model name with --recorded "..." (from the model picker)')
-
     letter = FUNCTIONS[function]
+    recorded = args["recorded"] or recorded_name(model, letter, version)
+
     if args["run"]:
         version_label = f"{version} run {args['run']}"
         code_file = ""
@@ -321,7 +328,7 @@ def main(argv):
         version_label = version
         code_file = f"code/{model}/{letter}_{version}.py"
         if not (REPO / code_file).exists():
-            print(f"  warning: {code_file} isn't in the repo yet. Save the model's response there.")
+            print(f"  warning: {code_file} isn't in the repo yet. Run reference/ask_model.py first.")
 
     settings = load_settings()
     save_dir = RUNS_DIR / model / f"{letter}_{version_label.replace(' ', '_')}"
@@ -337,7 +344,7 @@ def main(argv):
         failure = f
         print(f"    FAIL ({f.failed_check}): {f.detail}")
 
-    row = log_row(function, model, version_label, code_file, recorded or "Claude (add --recorded)", failure)
+    row = log_row(function, model, version_label, code_file, recorded, failure)
     print()
     print("PASS" if not failure else f"FAIL: {failure.failed_check}")
     print("log row: " + ",".join(csv_cell(c) for c in row))

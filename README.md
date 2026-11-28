@@ -8,21 +8,28 @@ The full rules are in the TLQ LLM Testing Protocol doc. This README covers where
 
 ```
 prompts/          T_v1.md, T_v2.md, ... L_v1.md, ... Q_v1.md, ...
-reference/        reference outputs, query_requests.json, check.py
+reference/        reference outputs, query_requests.json, check.py, ask_model.py, run_check.py
 saaf/             saaf_wrapper.py, Inspector.py
 aws/              tlq-s3-access.json (S3 policy for the Lambda role)
-code/<model>/     T_v1.py, T_v2.py, ... one file per response
-chats/<model>/    exported or copy-pasted full chat per run
+code/<model>/     T_v1.py, T_v2.py, ... the code from each response
+chats/<model>/    T_v1.json, ... the request and full API response per version
+models.json       the API model ID for each <model>
 log.csv           one row per model per prompt version
 ```
 
-`<model>` is always one of `claude`, `chatgpt` or `gemini`.
+`<model>` is always one of `claude`, `chatgpt` or `gemini`. They map to these API models (in `models.json`), all with the provider's default settings:
+
+| `<model>` | API model | Key |
+|---|---|---|
+| `claude` | `claude-sonnet-5-5` | Anthropic Console, on Jacob's org (invite) |
+| `chatgpt` | `gpt-6.2-sol` | OpenAI Platform, on Jacob's org (invite) |
+| `gemini` | `gemini-4-hydrogen` | Google AI Studio, your own free key |
 
 ## Naming
 
-- **Prompts:** `prompts/<F>_v<N>.md`, where `<F>` is `T`, `L` or `Q`. Never edit a committed version. Write the next one instead.
-- **Code:** `code/<model>/<F>_v<N>.py`, the model's first response saved exactly as it came back.
-- **Chats:** `chats/<model>/<F>_v<N>.md` (or `.txt`), the full chat for that run.
+- **Prompts:** `prompts/<F>_v<N>.md`, where `<F>` is `T`, `L` or `Q`. Never edit a version once it has been sent to a model. Write the next one instead. Every prompt ends with the same line: "Respond with only the complete code for lambda_function.py in a single Python code block, with no explanation before or after it."
+- **Code:** `code/<model>/<F>_v<N>.py`, the code block from the model's response, written by `ask_model.py`.
+- **Chats:** `chats/<model>/<F>_v<N>.json`, the request, the raw API response, the model ID the API reported and the token usage, written by `ask_model.py`.
 - **Lambda functions:** `tlq-<function>-<model>`, for example `tlq-transform-claude`.
 
 ## AWS setup (in your own account)
@@ -32,6 +39,24 @@ Use the same region for everything (the protocol uses us-east-2).
 1. **Bucket:** create `tlq-team6-<your-suffix>` with the default settings (public access blocked, versioning off).
 2. **Role:** in IAM, create a role for the Lambda service named `tlq-team6-lambda-role` with the `AWSLambdaBasicExecutionRole` managed policy. Then open the role, choose Add permissions → Create inline policy → JSON, paste `aws/tlq-s3-access.json` with your bucket name in both places, and name it `tlq-s3-access`. On an AWS Academy Learner Lab, use the existing LabRole instead.
 3. **Functions:** create `tlq-<function>-claude`, `-chatgpt` and `-gemini` for your function. Author from scratch, Python 3.12, x86_64, the existing role above. Then set Configuration → General configuration to 2048 MB memory, 1024 MB ephemeral storage and a 15 min timeout, and Code → Runtime settings → Handler to `saaf_wrapper.handler`.
+
+## Asking a model
+
+```
+python reference/ask_model.py transform claude v1 --log
+```
+
+This sends `prompts/T_v1.md` as the only message, with no system prompt, no tools and the provider's default settings, and saves the chat and code files above. Each version is asked once per model: the script won't overwrite an existing chat or code file.
+
+If the response is anything other than a single code block (an explanation, two blocks, no block, or a reply cut off at the token limit), that's a Runs failure for that version. No code file is written, and `--log` adds the Fail row. API errors (bad key, no credit, Gemini's 20-requests-a-day limit) stop the script without saving or logging anything, so run it again once they're fixed. Add `--dry-run` to check the prompt and model without sending anything.
+
+Consistency reruns of a version that passed ask the model again: `python reference/ask_model.py transform claude v2 --run 2 --log`. They aren't committed. The response and code go to `runs/<model>/asked/T_v2_run2.json` and `.py`, which git ignores. Upload that code and check it with `run_check.py ... --run 2 --log`.
+
+API keys:
+
+1. Copy `.env.example` to `.env` (git ignores it) and paste in your keys. Never commit a key or post one in Discord.
+2. **Claude and ChatGPT:** accept Jacob's invite to the Anthropic Console and OpenAI Platform orgs, then create your own key in each (API keys page). Usage is billed to the shared $5 credit, so don't use these keys for anything else.
+3. **Gemini:** in Google AI Studio, create a new project and a key in it. The free tier allows 20 requests a day per project. Google may use free-tier prompts for training, which is fine for these prompts but not for anything private.
 
 ## Deploying a version
 
@@ -47,12 +72,12 @@ Don't edit `saaf_wrapper.py` or `Inspector.py`. They must be identical in all 9 
 After uploading a model's code, `reference/run_check.py` runs all three checks and writes the log row:
 
 ```
-python reference/run_check.py transform claude v2 --recorded "Claude Sonnet 5.5, medium effort" --log
+python reference/run_check.py transform claude v2 --log
 python reference/run_check.py load gemini v1 --log
 python reference/run_check.py transform gemini v2 --run 2 --log    (consistency rerun)
 ```
 
-It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S3, runs `check.py`, and then runs the 1M file to check that it finishes. It stops at the first failed check (Runs, Correct or Finishes) and prints the log row; `--log` also adds the row to `log.csv`. Everything it downloads goes in `runs/`, which git ignores. Claude needs `--recorded` with the exact name from its model picker; ChatGPT and Gemini use the protocol's wording by default.
+It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S3, runs `check.py`, and then runs the 1M file to check that it finishes. It stops at the first failed check (Runs, Correct or Finishes) and prints the log row; `--log` also adds the row to `log.csv`. Everything it downloads goes in `runs/`, which git ignores. The log's model column is the model ID the API reported, taken from the chat file.
 
 One-time setup:
 
@@ -71,6 +96,7 @@ The event payloads in `run_check.py` follow the protocol's draft. If the team ch
 ## Scripts
 
 - `saaf/saaf_wrapper.py`: the Lambda handler for all 9 functions. It runs the model's `lambda_handler` under SAAF. The model's return value comes back under `result`; if it raises, the response has `error` and `traceback` instead.
+- `reference/ask_model.py`: sends a prompt version to a model's API and saves the response (above).
 - `reference/make_transform_reference.py`: builds the Transform reference output from a raw sales CSV.
 - `reference/run_check.py`: runs a deployed function and checks it (above).
 - `reference/check.py`: compares a function's output to its reference and prints PASS or the first mismatch. `run_check.py` calls it for you; run it by hand only on a file you downloaded yourself:

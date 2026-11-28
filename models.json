@@ -1,0 +1,7 @@
+{
+  "_about": "The model each folder name maps to, read by reference/ask_model.py and reference/run_check.py. Only max_output_tokens is set; everything else (effort, reasoning, thinking, temperature) is the provider's default. Change a model only as a team decision, and never in the middle of a function's versions.",
+  "max_output_tokens": 64000,
+  "claude": {"provider": "anthropic", "model": "claude-sonnet-5-5", "key_env": "ANTHROPIC_API_KEY"},
+  "chatgpt": {"provider": "openai", "model": "gpt-6.2-sol", "key_env": "OPENAI_API_KEY"},
+  "gemini": {"provider": "google", "model": "gemini-4-hydrogen", "key_env": "GEMINI_API_KEY"}
+}
