@@ -203,9 +203,10 @@ def main(argv):
     settings = models[model]
     provider, model_id = settings["provider"], settings["model"]
     max_tokens = models["max_output_tokens"]
-    # newline="" keeps the prompt byte-for-byte, including its line endings.
+    # Send LF line endings whatever git checked out (Windows checkouts can have
+    # CRLF), so every teammate sends the model exactly the same text.
     with open(prompt_path, encoding="utf-8", newline="") as f:
-        prompt = f.read()
+        prompt = f.read().replace("\r\n", "\n")
 
     print(f"{letter} {version_label} to {model} ({provider} {model_id}), "
           f"prompt {len(prompt)} characters, max_output_tokens {max_tokens}")
