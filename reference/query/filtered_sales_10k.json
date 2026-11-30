@@ -1,0 +1,13 @@
+[
+  {
+    "avg_order_processing_time": 25.133838383838384,
+    "avg_gross_margin_pct": 34.357152856308446,
+    "avg_units_sold": 4820.328282828283,
+    "max_units_sold": 9967,
+    "min_units_sold": 16,
+    "total_units_sold": 5726550,
+    "total_revenue": 1527290993.06,
+    "total_profit": 448989044.51,
+    "number_of_orders": 1188
+  }
+]

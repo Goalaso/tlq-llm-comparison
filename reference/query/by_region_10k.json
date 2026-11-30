@@ -1,0 +1,86 @@
+[
+  {
+    "region": "Asia",
+    "avg_order_processing_time": 24.934977578475337,
+    "avg_gross_margin_pct": 34.322616318016294,
+    "avg_units_sold": 5059.279521674141,
+    "max_units_sold": 9997,
+    "min_units_sold": 4,
+    "total_units_sold": 6769316,
+    "total_revenue": 1844566983.45,
+    "total_profit": 539765407.41,
+    "number_of_orders": 1338
+  },
+  {
+    "region": "Australia and Oceania",
+    "avg_order_processing_time": 26.01115760111576,
+    "avg_gross_margin_pct": 35.196556595605585,
+    "avg_units_sold": 4925.377963737797,
+    "max_units_sold": 9992,
+    "min_units_sold": 15,
+    "total_units_sold": 3531496,
+    "total_revenue": 916049669.36,
+    "total_profit": 282587646.3,
+    "number_of_orders": 717
+  },
+  {
+    "region": "Central America and the Caribbean",
+    "avg_order_processing_time": 25.77571115973742,
+    "avg_gross_margin_pct": 34.03834639905263,
+    "avg_units_sold": 5082.205689277899,
+    "max_units_sold": 9995,
+    "min_units_sold": 11,
+    "total_units_sold": 4645136,
+    "total_revenue": 1257303501.26,
+    "total_profit": 364527131.83,
+    "number_of_orders": 914
+  },
+  {
+    "region": "Europe",
+    "avg_order_processing_time": 24.94785534062237,
+    "avg_gross_margin_pct": 34.749393874631004,
+    "avg_units_sold": 4912.1450798990745,
+    "max_units_sold": 10000,
+    "min_units_sold": 2,
+    "total_units_sold": 11681081,
+    "total_revenue": 3137821690.86,
+    "total_profit": 931045868.98,
+    "number_of_orders": 2378
+  },
+  {
+    "region": "Middle East and North Africa",
+    "avg_order_processing_time": 24.631956912028727,
+    "avg_gross_margin_pct": 34.46835483885338,
+    "avg_units_sold": 5105.276481149012,
+    "max_units_sold": 9991,
+    "min_units_sold": 8,
+    "total_units_sold": 5687278,
+    "total_revenue": 1524865830.06,
+    "total_profit": 452723895.07,
+    "number_of_orders": 1114
+  },
+  {
+    "region": "North America",
+    "avg_order_processing_time": 24.6734693877551,
+    "avg_gross_margin_pct": 34.533445947210424,
+    "avg_units_sold": 5370.719387755102,
+    "max_units_sold": 9957,
+    "min_units_sold": 167,
+    "total_units_sold": 1052661,
+    "total_revenue": 316874578.06,
+    "total_profit": 92906913.32,
+    "number_of_orders": 196
+  },
+  {
+    "region": "Sub-Saharan Africa",
+    "avg_order_processing_time": 25.021766965428938,
+    "avg_gross_margin_pct": 34.45882648364629,
+    "avg_units_sold": 4980.65898420828,
+    "max_units_sold": 9999,
+    "min_units_sold": 2,
+    "total_units_sold": 11669684,
+    "total_revenue": 3041803641.76,
+    "total_profit": 906485007.42,
+    "number_of_orders": 2343
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "all_rows",
+    "request": {
+      "select_all": true
+    },
+    "ordered": false
+  },
+  {
+    "name": "filtered_sales",
+    "request": {
+      "filters": {
+        "region": "Europe",
+        "sales_channel": "Online"
+      }
+    },
+    "ordered": false
+  },
+  {
+    "name": "by_region",
+    "request": {
+      "group_by": ["region"]
+    },
+    "ordered": false
+  }
+]

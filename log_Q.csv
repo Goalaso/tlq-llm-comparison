@@ -1,0 +1,4 @@
+Date,Function,Version,Model (as recorded),Result,Failed check,Error / first mismatch,Code file
+2026-11-29,Q,v1,"gpt-6.2-sol (API, default settings)",Pass,,,code/chatgpt/Q_v1.py
+2026-11-29,Q,v1,"claude-sonnet-5-5 (API, default settings)",Pass,,,code/claude/Q_v1.py
+2026-11-29,Q,v1,"gemini-4-hydrogen (API, default settings)",Pass,,,code/gemini/Q_v1.py
