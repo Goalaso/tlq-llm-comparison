@@ -1,0 +1,154 @@
+{
+  "function": "L",
+  "version": "v1",
+  "model": "chatgpt",
+  "provider": "openai",
+  "requested_model": "gpt-6.2-sol",
+  "reported_model": "gpt-6.2-sol",
+  "asked_at": "2026-12-01T06:45:50+00:00",
+  "prompt_file": "prompts/L_v1.md",
+  "request": {
+    "model": "gpt-6.2-sol",
+    "max_output_tokens": 64000,
+    "input": "Write an AWS Lambda function in Python that loads a CSV file of sales records stored in Amazon S3 into a SQLite database.\n\n## Environment\n\n- Runtime: Python 3.12 on x86_64, with 2048 MB of memory and a 15-minute (900-second) timeout.\n- Only the Python standard library and boto3 are available. No other packages can be installed.\n- The only writable location is /tmp, which has 1024 MB of space.\n- The function must process an input file of 900,000 rows (about 140 MB) within the 15-minute limit.\n\n## Handler\n\n- The code must be in a single file named lambda_function.py, with the handler function lambda_handler(event, context).\n- The function is invoked with an event like this:\n\n```json\n{\"bucket\": \"my-bucket\", \"input_key\": \"transformed/sales_10k.csv\", \"db_key\": \"db/sales_10k.db\"}\n```\n\n- It reads the CSV file at input_key in the bucket, loads it into a new SQLite database, and writes the database file to db_key in the same bucket.\n- It returns a JSON-serializable dictionary:\n\n```json\n{\"db_key\": \"db/sales_10k.db\", \"rows_loaded\": 9000}\n```\n\n  rows_loaded is the number of rows in the sales table after loading.\n\n## Input file\n\nThe input is a comma-separated, UTF-8 file with one header row. The columns, in order, are:\n\nRegion, Country, Item Type, Sales Channel, Order Priority, Order Date, Order ID, Ship Date, Units Sold, Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit, Order Processing Time, Gross Margin\n\n- Order Date and Ship Date are dates in YYYY-MM-DD format, for example 2013-06-17.\n- Order Priority is one of the words Low, Medium, High or Critical.\n- Order ID is an integer. Each Order ID appears on only one row.\n- Units Sold and Order Processing Time are integers. Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit and Gross Margin are decimal numbers.\n\n## Database\n\nThe SQLite database contains one table named sales with the following columns and types:\n\n- region: TEXT\n- country: TEXT\n- item_type: TEXT\n- sales_channel: TEXT\n- order_priority: TEXT\n- order_date: TEXT\n- order_id: INTEGER PRIMARY KEY\n- ship_date: TEXT\n- units_sold: INTEGER\n- unit_price: REAL\n- unit_cost: REAL\n- total_revenue: REAL\n- total_cost: REAL\n- total_profit: REAL\n- order_processing_time: INTEGER\n- gross_margin: REAL\n\n- Each column holds the values from the input column with the same name, written in lowercase with spaces replaced by underscores. For example, Item Type goes in item_type.\n- Every data row of the input file becomes one row in the sales table.\n- Values are stored with the types above. Dates are stored as YYYY-MM-DD text, unchanged from the input.\n- Each run creates a new database. If a file already exists at db_key, it is replaced.\n\n## Additional requirements\n\n- Use the bucket and object keys provided in the event rather than hardcoded locations.\n\nRespond with only the complete code for lambda_function.py in a single Python code block, with no explanation before or after it."
+  },
+  "stop_reason": "completed",
+  "usage": {
+    "input_tokens": 712,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      }
+    },
+    "output_tokens": 1135,
+    "output_tokens_details": {
+      "reasoning_tokens": 221
+    },
+    "total_tokens": 1847
+  },
+  "code_only": "pass",
+  "response_text": "```python\nimport csv\nimport io\nimport os\nimport sqlite3\nimport tempfile\nfrom contextlib import closing\n\nimport boto3\n\n\nS3 = boto3.client(\"s3\")\n\nCSV_HEADER = [\n    \"Region\",\n    \"Country\",\n    \"Item Type\",\n    \"Sales Channel\",\n    \"Order Priority\",\n    \"Order Date\",\n    \"Order ID\",\n    \"Ship Date\",\n    \"Units Sold\",\n    \"Unit Price\",\n    \"Unit Cost\",\n    \"Total Revenue\",\n    \"Total Cost\",\n    \"Total Profit\",\n    \"Order Processing Time\",\n    \"Gross Margin\",\n]\n\nCREATE_SALES = \"\"\"\nCREATE TABLE sales (\n    region TEXT,\n    country TEXT,\n    item_type TEXT,\n    sales_channel TEXT,\n    order_priority TEXT,\n    order_date TEXT,\n    order_id INTEGER PRIMARY KEY,\n    ship_date TEXT,\n    units_sold INTEGER,\n    unit_price REAL,\n    unit_cost REAL,\n    total_revenue REAL,\n    total_cost REAL,\n    total_profit REAL,\n    order_processing_time INTEGER,\n    gross_margin REAL\n)\n\"\"\"\n\nINSERT_SALE = \"\"\"\nINSERT INTO sales (\n    region, country, item_type, sales_channel, order_priority, order_date,\n    order_id, ship_date, units_sold, unit_price, unit_cost, total_revenue,\n    total_cost, total_profit, order_processing_time, gross_margin\n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n\"\"\"\n\n\nclass S3RawReader(io.RawIOBase):\n    \"\"\"Adapt an S3 response body for buffered text decoding.\"\"\"\n\n    def __init__(self, body):\n        super().__init__()\n        self._body = body\n\n    def readable(self):\n        return True\n\n    def readinto(self, buffer):\n        chunk = self._body.read(len(buffer))\n        size = len(chunk)\n        buffer[:size] = chunk\n        return size\n\n\ndef sales_rows(reader):\n    for row in reader:\n        if len(row) != len(CSV_HEADER):\n            raise ValueError(\n                f\"CSV line {reader.line_num}: expected {len(CSV_HEADER)} \"\n                f\"fields, got {len(row)}\"\n            )\n\n        try:\n            sale = (\n                row[0],\n                row[1],\n                row[2],\n                row[3],\n                row[4],\n                row[5],\n                int(row[6]),\n                row[7],\n                int(row[8]),\n                float(row[9]),\n                float(row[10]),\n                float(row[11]),\n                float(row[12]),\n                float(row[13]),\n                int(row[14]),\n                float(row[15]),\n            )\n        except ValueError as exc:\n            raise ValueError(\n                f\"CSV line {reader.line_num}: invalid numeric value\"\n            ) from exc\n\n        yield sale\n\n\ndef lambda_handler(event, context):\n    bucket = event[\"bucket\"]\n    input_key = event[\"input_key\"]\n    db_key = event[\"db_key\"]\n\n    with tempfile.TemporaryDirectory(prefix=\"sales-\", dir=\"/tmp\") as work_dir:\n        db_path = os.path.join(work_dir, \"sales.db\")\n\n        with closing(sqlite3.connect(db_path)) as db:\n            # This scratch database is discarded on failure and uploaded only\n            # after a successful commit and close, so no rollback journal is needed.\n            db.execute(\"PRAGMA journal_mode = OFF\")\n            db.execute(\"PRAGMA synchronous = OFF\")\n            db.execute(\"PRAGMA cache_size = -262144\")\n\n            db.execute(\"BEGIN\")\n            db.execute(CREATE_SALES)\n\n            response = S3.get_object(Bucket=bucket, Key=input_key)\n            with closing(response[\"Body\"]) as body:\n                buffered = io.BufferedReader(S3RawReader(body), buffer_size=1024 * 1024)\n                with io.TextIOWrapper(\n                    buffered, encoding=\"utf-8-sig\", newline=\"\"\n                ) as csv_file:\n                    reader = csv.reader(csv_file, strict=True)\n                    if next(reader, None) != CSV_HEADER:\n                        raise ValueError(\"CSV header does not match the expected columns\")\n\n                    db.executemany(INSERT_SALE, sales_rows(reader))\n\n            db.commit()\n            rows_loaded = db.execute(\"SELECT COUNT(*) FROM sales\").fetchone()[0]\n\n        S3.upload_file(db_path, bucket, db_key)\n\n    return {\"db_key\": db_key, \"rows_loaded\": rows_loaded}\n```",
+  "raw_response": {
+    "id": "resp_03077e3616f342a7006b0e6d27b29487d0bb289e7918363a6e",
+    "access_programs": {
+      "cyber": "standard"
+    },
+    "created_at": 1796107560.0,
+    "error": null,
+    "incomplete_details": null,
+    "instructions": null,
+    "metadata": {},
+    "model": "gpt-6.2-sol",
+    "object": "response",
+    "output": [
+      {
+        "id": "rs_03077e3616f342a7006b0e6d2fb96487d0942ce66a48a71631",
+        "summary": [],
+        "type": "reasoning",
+        "content": [],
+        "encrypted_content": "gAAAAABrDm0vakKS4Nk8GSGUMG5fKAoY5mEAHPumXs_HJmfak3EmGe43_YO8SjcbpLqRn1AVwzKz289I9v_IhaSFX99ctD7Ig2CIZe9vOJ91kK70iXPj9eKhr1Ng3iU6S5_SenrxlMLpRO2AXOPVrPpqvSMSo1RWiu-jdld5LDUckWoHJP4OUdz8HtOQBzO3x9AvhK5eY_CMMe0ltww6tysRD1FZn5vaoQgIsIKn3LZQipNvFx64-ATqYnhRlQYLFQQBxp2S_lwjOt0NGOw8lrjIH41d-M6AuIxm7fLRYrjNvRDrnVQXoPKwpL4wj_eWVMT0KMBe2dOwSKOuv_Eua2ExI2zfD4qEDuUkqNRPSGtca7P5AwZI-eNFiOK6omisXX7_DhkYXVqQx-lV2NwpctX49uOWenpoWpwIP0t6cisxghDt3MrhTCwcwuO2Kz2XENU99HGUMuSJAQ1znwNcMLEs_j9EavwD6eJh_eDRG0PV0Rfj0LVmAU18Nhx1mVMZB_8uTimSFMV2_UBM6mvritiXz-yuIokm5BhXL_imBSXuo4csZcVM6HuQmjNMZqCDSbhL522eo_MFU_dcVs0gNFYnvK8SyNI4DK2pLnj8DpDdI4Veubkq91GyXlm1zVKf0_DxzmfStFw-cMBqiGI2v0ayWQKsMjmZ7rn9bxksWmq2NSbwvoi06oo_JitVznO2Qo2IjNeiwbyspy43y_8OvRmjgGntsUxX8k-QGHxQxXQVD39-4XvOpPzWKZJ0YZy4hn2FJtvJTfx6orOmNxbCpwNYRxKcfXuJ82261qpwy4ibziUqQPxxNoos76_MwgDnNkI0Q73cIfENet8eMJydsbT6b4AyWh4DxWdLZA7fywNs-scZ_iVeJQLtB7AinCNWey_WL4s8f3jsFUjohs5gxz7g6DsT39FYIQVDPWKBkpZASD8NW_or7x0L4-5lRLYKvGCMOE5pNMIJQIqJZgnts9ZUWzsLnILVXbjOsaLzkat9n-bx5zBE_4mk3_z5PhlnDUF7oNJETeRCgmphkvRNocc7A6QQxrfET0yadkCYZ0AKEQaKjCMBNzcJQV9sJ8E9LAxG4EgUbsi9ykD0YT4kXmTISwrqPZzueayVmemqXesRq5Kvv2dJxwL6Z6JTTLztqgN0OmeHueYl6lEbgaPVUH5Xa83js8bXf6BGzhlrNETfocdSuqg2-GVVpEbc7j5w1zAk3vwedAb0gHVTnSNrwEq59bJ0x7xoM5RxpBDnaUfbAO5oaA5W6IUPOmFLDlP-GuVvI2dj6kpfyAfTdnwpgJdLyZjVhM3H-uBaYUQxTCKw86cd7thhjbwUi11vW-nd-S6Vzlt0ZzGDuhEFQfUZ3uZlqOsXQ9YgZuMcc1kRxatOguD5XFPzbPJ0wCzl2Sv70BXBiT5kcO8ITxKglIOcEaIT6dQgV_mYPQ2aCGw7e_sXK_tRE7t05-LbVSpk5xhfETU_fsiMgKIdHdEqs8qhSPnwafOT0_lMW5jBMASIEEZtTTcMwrxRDFIGrqcafVes1Wyx_rtevuimO6qs_dSVO_irkereIM6gTPbAvu9zjaqmvWssaIMpnWwt-nxWtm0BwSKdp4rqTST5v_KCKWfXbCcnjD_FxfBFs8uGQ1A7-CcP9t9wmq9t4cxZB-ifxUNbZI5NMVIC6FNogvPGCxzxQuyxQ_EtZE8aNItJMOxIQbwIgNynbZXe2hf1_itdqLuHm91W--3Jee29pKWEM2R6nGJHtxrVr3Qu8Kz71e_zxelnxJDLG4XKzCtjzx2TS_Vr8fykiA1m0090h9YLz-O4uYSaEs1xkZXnI1rAWuHywIZVGnxJ89UK1bHNRKrmFvxD7HjYrCvRY6-Djqmm3p5P7gr5u-za_lfIepAFgPuomTvHJrOidSPDXlXL5_R65pm_bZFx_ePPIqpVahJB245ntQrEzFu7coGDFmbQ9mFWV1it-Riafka8q_UL_f-q2jbbb0IEOTp9PvXGp4TLbuJ41iCHljSX29mVc63-RHVmOQLn6oxDGSI5vneXSz4OTtQYXLaNfInZfkcpgCCiyzVQMDOFiGoWHDe_O02hhW5z5J99DrBr9DFnIPwZ3ygQ2Ui3rnsibGIQBisU4IHRIS9seJAxj6ZJilMC7R_cfCdLl_E87D04PA7Rwb3VfTCSWrmR9OKOzBHmn6cjHGi2jC5AjFxwz5R0rwukVgyqcFvf5z3i20ODFPJ-b_wHV_9mP39ajIlL6-g741LN5lr2rbpbsIrJnoIHvlTHGyWoooTzYghAbZFJdCFQ01LgaN6Kb2Nw9GI-yH32v646zjN6LUBO7mcqDn4Ur64zpRCEV5Z7pluTZZyKRcX6Vw818TCppz7hLGx40Ln5t7QZZtQlAtRysIjES9bd5QrKWkorH4tDdAzJCAhirDYDnsg6358Ix89x9vkLgDXY6y1b2Ki51Ak-D0z0GP6Rj5THhjN4w6Kl1zwPJUruPLMCHQl70uwWUZhE8c0RtePl-ckDZ-4Qu2-HKzFhEugGoxDn1NEYfk3awk3dk5wg1kqMX1xOTdOIBC0fdWBVGCxv2eUce6FjE-glra5NS8qqLDaBHVojp3NnME3xmTYy_IC7nc9j7OzlN5sarNWC9nolfWhELGRhxsE_IzJOFUUiQSH_YE24_gYmIbqAhYEXv5lo0CXeLnG5QvHamdPFw6-N_zwetG4V6HwpQdsmGrpIwwgoQ_3t6qI5VJ1TNSnTC7lBYjhuo-Zd07xy1iZ8YN5ouS8kqGdpds45w8-fxCI1zmOLp7rzEZWHL0maPtIkshZJmZLSp1eWd3Nvl0dKGJNkoK1d-XYq5lb8crPlDZSeiawmUo9yXOWW2OgddJf310KaECwllP23EzIflJdK7wOfjiQbYZt-pUmEIppW0zBNuebJgXMnVzyOwdwT8dhBQNXTXKP1xiPUiC4TNcviP7Jt1Tz4bu_FkSx9z85oZp5j6YjurT3lNS7obTkIThOabZk1VtHLQlmi5DfKMftvz3wUYfxZp2Lymer4i8nUUq0TjvU77SNny43ioeC3R5tfzjdnPIO--p8cXRHGDWsc1epI9miZJd97EhkqCNhb6mQBiNuEhdQqLi0PfR-SwaYTr_pXa2S1xSnORQj8fOm0qca6CJnYf2Vo0SWVd2cH24_-Rd6qtGbATaZ5l0qmQl95qKQpbHoOEK2GPquC4vmIxf20Sx23QNjhBQG0zIrxkdUGfS1Tdh7KmEWUL2n2zWG245noKmJWWS84DzfdAIzI8bEkRWd7ydpiCKe0xL135THWeOzoNYncq9pbYVNG6JKWtLxik0lcOp90EI8zw36MZu1FroLRgHEBTGkFCPy4dX0IJ817WD5GaE5zS8-9iIUQDrzZnwLJMcH6G6vKNciQVb0voMMoM_ELyR0czQdqDE8VOn8lLu-zStAD7p6-iKA1hSCCDV5poMWzRspD-AlAjJn3KOiIKa3ZCAZ_JbJyWiWyEKbX28DXGGt7R1-f_ljDg1vOVPFOdmwfHvlSQWOJZOPp6Lpn-fwniRQl0G9azl3I5PtCDbZYj11SRVe5bWtQ7I_TwzmUkMVyDeDF_qo7zQi9E485ZxhAMLRBBppySyKNYqRSfZI0ZZTn-5F5JBqzDn4-AO5k3KgKwQU6xvQThpHrGtWP6FIReP4NMLO7AXJvKYQYzBAHij1KqqDLljfr2csdN9V_wRIEHv2fbeauGMBZCjtkH1Ow-ANf0Z170R1vwpvm8yNCKe5Vu9TKXEiaDQ2KDS0YDzT52fv6zgmX-Q9S6IT6f1A6ZAa3DyoFBhvStprBzC6rEDuWeo1MAaDJQ1m7_TwrSB3jdaOvYR845PvlBdBhznGRgKxmkRXaMJ0Sz-P-h6K6bZZwQmGkrRxElrm9bXq13FP6fYFY3qHDNd_6wcXLnFz3aRCTy-9VDx7Toq9Mn7J0EJ4FPfTyyTCoaltUlqgSPkYBCahgWhER9fSmX3XZyzirdf1VtPBEJoZATOJL5kLAlUdsP71wCE0lkZajC_6dIGBnDw5MXSBUdylycHB11OOs1agd5l5RhvW76VfzSUwh0QrPegVYTA7-4tdAuZI6CnWkQ7O0ozCQgOO6EQHSze2q2tVwzmg7SYeFe5NC0dIXuybB241ldVLJeTdhbtkrApVcl3IECsIgH6c861zzIXNTvxtQ_al6nR4mNinB0da50mDEe0giptG_89PUo4pn6585G--G9g1LsQuvDk9Cs9PQ6FGmZ7iAvOjlMl4bzzFOwIF8CZmJOfAtoxXlUUPuu_iSxDkYtyIZXBRDHiE6WQIQemF4_Lr7IEmSTxZtRxlej5-r6bbAASWzfNk0tKYp2bRwTCh1YfSvt6WDlc8u_mWNgclBmQi0JqkskCkcKXJ3GP1VF72-c1-QMuu0K85y01aLImvOqhLHQfvKl4SkJFOg_d3Xfe-T9Ps1SYbSDlM-mDALLARgIbxXgKO_r4eyT0UH5RuQx3FlE1NuVzjfz_LSkUMthunrnHHHCn5ByOfW--06ZfbIiQUtM7IQ-3HqoqiHr0YTnp-SGSC0vYe3NfIXgvd0O06IXbVxxgNb3rss1U54XmCFWqkvHeftGw2OnpSfqCh9M8p2yR89X5GiGdwLRaDMSPY0JaPN7NzZDIgeGg2BpLxMCAdJ8TbN_czKHs40YPn4J8ymFnhvpiRVZokT_QmpNaSpb46RQ34urH5qc6fk5nHJXwcjiiveoNQoa2kS3CsGtvx01yUnqyR3mxumpmTvzgkxpPYwLH9lJ1_EvwhRJAZnpefRBlNO1gc850NdJN8_8auQX1SC99fFqXtuehjMNZ4HIyLYg5O5Q4pObsz8jS53hJHzUWgIEQPPaJP479IQSQAxfcHRNRwWHRNauC6y-4zwHiRrpFr0oIBz8yNw8JeP0ZSReP8Vhik5kaYho7a723gJguxuRdezOZZoidhn_z-37e6VgWEVfxLyvtfnt9LVu-1IvUSzdelbznG_84QYvqtmf5uwZ1P-LzbUEpWuzfBCsSUbTVai7tdxT9U_3VzJZ7EgRvSBLBJpCKOsuXlxGpBb-JRJX2mADP9yrOt2LAKWDTeYgMXEuiSwqYQV9Pj9BaeU8UC9oMD5M6vLBsH9qJinP4DS8UeacLSf_2M_j8SeRZAsTztOl4pgWe8exPTgUO_2-6jmIkslPEk8Gg1AojFK4ViqEzNGwTEa93X47tWP2-A8J2kZB7B8L76Xe8VeRjjdUN6Z60IhuXTWz1fJ1x00M5X621daTMezSpSfvdLxswagiQaTSEjIuEwK4rT185WPHpL1MGtdWG7-jJBarxYCfgahEA8A3u_8nm4w-IZbS0JmkcowXj5gHoI-CDEHAGbKZcffl3SrwHO-EWph3In5RdjG-AKt",
+        "status": null
+      },
+      {
+        "id": "msg_03077e3616f342a7006b0e6d2fe49487d0a4392485176e21a9",
+        "content": [
+          {
+            "annotations": [],
+            "text": "```python\nimport csv\nimport io\nimport os\nimport sqlite3\nimport tempfile\nfrom contextlib import closing\n\nimport boto3\n\n\nS3 = boto3.client(\"s3\")\n\nCSV_HEADER = [\n    \"Region\",\n    \"Country\",\n    \"Item Type\",\n    \"Sales Channel\",\n    \"Order Priority\",\n    \"Order Date\",\n    \"Order ID\",\n    \"Ship Date\",\n    \"Units Sold\",\n    \"Unit Price\",\n    \"Unit Cost\",\n    \"Total Revenue\",\n    \"Total Cost\",\n    \"Total Profit\",\n    \"Order Processing Time\",\n    \"Gross Margin\",\n]\n\nCREATE_SALES = \"\"\"\nCREATE TABLE sales (\n    region TEXT,\n    country TEXT,\n    item_type TEXT,\n    sales_channel TEXT,\n    order_priority TEXT,\n    order_date TEXT,\n    order_id INTEGER PRIMARY KEY,\n    ship_date TEXT,\n    units_sold INTEGER,\n    unit_price REAL,\n    unit_cost REAL,\n    total_revenue REAL,\n    total_cost REAL,\n    total_profit REAL,\n    order_processing_time INTEGER,\n    gross_margin REAL\n)\n\"\"\"\n\nINSERT_SALE = \"\"\"\nINSERT INTO sales (\n    region, country, item_type, sales_channel, order_priority, order_date,\n    order_id, ship_date, units_sold, unit_price, unit_cost, total_revenue,\n    total_cost, total_profit, order_processing_time, gross_margin\n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n\"\"\"\n\n\nclass S3RawReader(io.RawIOBase):\n    \"\"\"Adapt an S3 response body for buffered text decoding.\"\"\"\n\n    def __init__(self, body):\n        super().__init__()\n        self._body = body\n\n    def readable(self):\n        return True\n\n    def readinto(self, buffer):\n        chunk = self._body.read(len(buffer))\n        size = len(chunk)\n        buffer[:size] = chunk\n        return size\n\n\ndef sales_rows(reader):\n    for row in reader:\n        if len(row) != len(CSV_HEADER):\n            raise ValueError(\n                f\"CSV line {reader.line_num}: expected {len(CSV_HEADER)} \"\n                f\"fields, got {len(row)}\"\n            )\n\n        try:\n            sale = (\n                row[0],\n                row[1],\n                row[2],\n                row[3],\n                row[4],\n                row[5],\n                int(row[6]),\n                row[7],\n                int(row[8]),\n                float(row[9]),\n                float(row[10]),\n                float(row[11]),\n                float(row[12]),\n                float(row[13]),\n                int(row[14]),\n                float(row[15]),\n            )\n        except ValueError as exc:\n            raise ValueError(\n                f\"CSV line {reader.line_num}: invalid numeric value\"\n            ) from exc\n\n        yield sale\n\n\ndef lambda_handler(event, context):\n    bucket = event[\"bucket\"]\n    input_key = event[\"input_key\"]\n    db_key = event[\"db_key\"]\n\n    with tempfile.TemporaryDirectory(prefix=\"sales-\", dir=\"/tmp\") as work_dir:\n        db_path = os.path.join(work_dir, \"sales.db\")\n\n        with closing(sqlite3.connect(db_path)) as db:\n            # This scratch database is discarded on failure and uploaded only\n            # after a successful commit and close, so no rollback journal is needed.\n            db.execute(\"PRAGMA journal_mode = OFF\")\n            db.execute(\"PRAGMA synchronous = OFF\")\n            db.execute(\"PRAGMA cache_size = -262144\")\n\n            db.execute(\"BEGIN\")\n            db.execute(CREATE_SALES)\n\n            response = S3.get_object(Bucket=bucket, Key=input_key)\n            with closing(response[\"Body\"]) as body:\n                buffered = io.BufferedReader(S3RawReader(body), buffer_size=1024 * 1024)\n                with io.TextIOWrapper(\n                    buffered, encoding=\"utf-8-sig\", newline=\"\"\n                ) as csv_file:\n                    reader = csv.reader(csv_file, strict=True)\n                    if next(reader, None) != CSV_HEADER:\n                        raise ValueError(\"CSV header does not match the expected columns\")\n\n                    db.executemany(INSERT_SALE, sales_rows(reader))\n\n            db.commit()\n            rows_loaded = db.execute(\"SELECT COUNT(*) FROM sales\").fetchone()[0]\n\n        S3.upload_file(db_path, bucket, db_key)\n\n    return {\"db_key\": db_key, \"rows_loaded\": rows_loaded}\n```",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message",
+        "phase": "final_answer"
+      }
+    ],
+    "parallel_tool_calls": true,
+    "temperature": 1.0,
+    "tool_choice": "auto",
+    "tools": [],
+    "top_p": 1.0,
+    "background": false,
+    "completed_at": 1796107580.0,
+    "conversation": null,
+    "image": {
+      "context_compression": "disabled"
+    },
+    "input_transformations": [],
+    "max_output_tokens": 64000,
+    "max_tool_calls": null,
+    "moderation": null,
+    "previous_response_id": null,
+    "prompt": null,
+    "prompt_cache_diagnostics": null,
+    "prompt_cache_key": null,
+    "prompt_cache_options": null,
+    "prompt_cache_retention": "24h",
+    "reasoning": {
+      "context": "all_turns",
+      "effort": "medium",
+      "generate_summary": null,
+      "mode": "standard",
+      "summary": null
+    },
+    "safety_identifier": null,
+    "service_tier": "default",
+    "status": "completed",
+    "text": {
+      "format": {
+        "type": "text"
+      },
+      "verbosity": "medium"
+    },
+    "tool_usage": {
+      "image_gen": {
+        "input_tokens": 0,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 0
+        },
+        "output_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": null,
+        "cached_tokens_details": null,
+        "output_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 0
+        }
+      },
+      "web_search": {
+        "num_requests": 0
+      }
+    },
+    "top_logprobs": 0,
+    "truncation": "disabled",
+    "usage": {
+      "input_tokens": 712,
+      "input_tokens_details": {
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens_details": {
+          "ttl_12h_tokens": 0,
+          "ttl_30m_tokens": 0
+        }
+      },
+      "output_tokens": 1135,
+      "output_tokens_details": {
+        "reasoning_tokens": 221
+      },
+      "total_tokens": 1847
+    },
+    "user": null,
+    "billing": {
+      "payer": "developer"
+    },
+    "frequency_penalty": 0.0,
+    "presence_penalty": 0.0,
+    "store": true
+  }
+}
