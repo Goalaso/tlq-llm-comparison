@@ -1,13 +1,19 @@
 import csv
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 import check
 
 reference_dir = Path(__file__).resolve().parent
-db_path = reference_dir / "sales_10k.db"
-csv_path = reference_dir / "transformed_sales_10k.csv"
+
+size = sys.argv[1].lower() if len(sys.argv) > 1 else "10k"
+if size not in ("10k", "100k", "1m"):
+    sys.exit("Usage: python reference/make_query_reference.py [10k|100k|1m]")
+
+db_path = reference_dir / f"sales_{size}.db"
+csv_path = reference_dir / f"transformed_sales_{size}.csv"
 requests_path = reference_dir / "query_requests.json"
 output_dir = reference_dir / "query"
 
@@ -151,7 +157,7 @@ try:
             dict(row) for row in connection.execute(sql, parameters)
         ]
 
-        output_path = output_dir / f"{name}_10k.json"
+        output_path = output_dir / f"{name}_{size}.json"
 
         with open(output_path, "w", encoding="utf-8") as file:
             json.dump(results, file, indent=2)
