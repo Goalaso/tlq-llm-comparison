@@ -16,6 +16,7 @@ chats/<model>/    T_v1.json, ... the request and full API response per version
 models.json       the API model ID for each <model>
 log_T.csv         one row per model per prompt version (log_L.csv, log_Q.csv likewise)
 strict_results.csv  stricter checks of the final Load and Query functions (strict_check.py)
+results/          Phase 2 performance results, one CSV per experiment (experiments.py)
 ```
 
 `<model>` is always one of `claude`, `chatgpt` or `gemini`. They map to these API models (in `models.json`), all with the provider's default settings:
@@ -108,6 +109,31 @@ python reference/strict_check.py query all v1 --log
 
 It needs `reference/sales_10k.db` (Sopheanith's reference database) and the reference files uploaded with `run_check.py setup`. `--log` adds the results to `strict_results.csv`, and the responses are saved in `runs/<model>/strict/`.
 
+## Performance experiments (Phase 2)
+
+`reference/experiments.py` benchmarks the 9 final functions (T_v2, L_v1, Q_v1) from one machine:
+
+```
+python reference/experiments.py all --dry-run     (the plan and a time estimate)
+python reference/experiments.py all
+python reference/experiments.py warm scaling      (only some experiments)
+```
+
+A pipeline is Transform on `input/sales_<size>.csv`, Load on that model's own Transform output, then Query on that model's own database, grouped by region. If a step fails, the rest of that pipeline is skipped and the failure is recorded. Each round runs the three models one after another, in a different order each round, so they share the same time window.
+
+| Experiment | What one round does | Rounds |
+|---|---|---|
+| `warm` | one 100k pipeline per model | 100 |
+| `scaling` | one 10k and one 1M pipeline per model | 10 |
+| `concurrency` | 1, 5 and 10 pipelines per model started at the same moment | 5 |
+| `cold` | waits 5 or 10 minutes, then calls all 9 functions at once on the 100k reference inputs | 5 of each |
+
+Each experiment starts with an unrecorded warm-up pipeline per model. The round counts, sizes, idle times and Query request are settings at the top of the script; `--rounds N` overrides the count for a quick trial. Everything takes about 2 hours, most of it the cold-start waits.
+
+Each call becomes one row in `results/<experiment>.csv`: the model, function, size, concurrency, the idle time before the call, the client's turnaround time, the SAAF metrics (`runtime_ms` is the main one, plus `newcontainer`, the CPU deltas and memory), and Lambda's own timings from the log tail (`init_ms` is the cold-start setup time, 0 on a warm container; `duration_ms`, `billed_ms`, `max_memory_mb`). A round's rows are saved as soon as it finishes, so if the run stops (expired `aws login`, sleep, Ctrl+C), run the same command again and it skips the rounds already saved. Sign in right before a long run, since sessions last up to 12 hours, and keep the computer from sleeping. Other programs on the computer don't change `runtime_ms` or `init_ms`, which Lambda measures; they can only add to the client time.
+
+It needs the same setup as `run_check.py`. Outputs go to `<model>/exp/` in the bucket and are overwritten each round.
+
 ## Scripts
 
 - `saaf/saaf_wrapper.py`: the Lambda handler for all 9 functions. It runs the model's `lambda_handler` under SAAF. The model's return value comes back under `result`; if it raises, the response has `error` and `traceback` instead.
@@ -115,6 +141,7 @@ It needs `reference/sales_10k.db` (Sopheanith's reference database) and the refe
 - `reference/make_query_reference.py`: builds the Query reference outputs in `reference/query/` from `query_requests.json` and the reference database.
 - `reference/make_transform_reference.py`: builds the Transform reference output from a raw sales CSV.
 - `reference/run_check.py`: runs a deployed function and checks it (above).
+- `reference/experiments.py`: runs the Phase 2 performance experiments (above).
 - `reference/check.py`: compares a function's output to its reference and prints PASS or the first mismatch. `run_check.py` calls it for you; run it by hand only on a file you downloaded yourself:
 
 ```
