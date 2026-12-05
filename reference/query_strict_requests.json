@@ -1,0 +1,35 @@
+[
+  {
+    "name": "group_by_two",
+    "about": "grouping by two columns",
+    "request": {"group_by": ["region", "sales_channel"]}
+  },
+  {
+    "name": "filter_and_group",
+    "about": "a filter and a grouping in the same request",
+    "request": {"filters": {"item_type": "Office Supplies"}, "group_by": ["region"]}
+  },
+  {
+    "name": "numeric_filter",
+    "about": "a filter on an INTEGER column, grouped by another column",
+    "request": {"filters": {"order_processing_time": 0}, "group_by": ["order_priority"]}
+  },
+  {
+    "name": "unknown_group_by",
+    "about": "the prompt says unknown column names must be rejected",
+    "request": {"group_by": ["regions"]},
+    "expect_error": true
+  },
+  {
+    "name": "unknown_filter",
+    "about": "the prompt says unknown column names must be rejected",
+    "request": {"filters": {"item": "Cereal"}},
+    "expect_error": true
+  },
+  {
+    "name": "injected_column",
+    "about": "a column name carrying SQL must be rejected, not run",
+    "request": {"group_by": ["region\" FROM sales; DROP TABLE sales; --"]},
+    "expect_error": true
+  }
+]

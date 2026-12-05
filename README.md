@@ -93,6 +93,20 @@ Load's 1M run reads `reference/transformed_sales_1m.csv` from S3. It's too big f
 
 The event payloads in `run_check.py` follow the protocol's draft. If the team changes them, update the "Event payloads" section at the top of the script.
 
+## Stricter checks (for the report)
+
+The protocol's Load check compares only the row count, revenue total, Order IDs and primary key, and its three Query requests don't test rejecting bad columns. `reference/strict_check.py` adds stricter checks on the final functions. Its results are reported separately and never change the logs:
+
+```
+python reference/strict_check.py load all v1 --log
+python reference/strict_check.py query all v1 --log
+```
+
+- **load:** every value of every row in each model's database must match `reference/sales_10k.db`, along with the column names, declared types, primary key, the type each value is stored as, and `rows_loaded`.
+- **query:** the requests in `reference/query_strict_requests.json`: grouping by two columns, a filter with a grouping, a filter on a number, and three requests that must be rejected (an unknown group_by column, an unknown filter column, and a column name carrying SQL). A request counts as rejected if the handler raises or returns an error (an `error` key or a `statusCode` of 400 or more). Crashing outside the handler doesn't count.
+
+It needs `reference/sales_10k.db` (Sopheanith's reference database) and the reference files uploaded with `run_check.py setup`. `--log` adds the results to `strict_results.csv`, and the responses are saved in `runs/<model>/strict/`.
+
 ## Scripts
 
 - `saaf/saaf_wrapper.py`: the Lambda handler for all 9 functions. It runs the model's `lambda_handler` under SAAF. The model's return value comes back under `result`; if it raises, the response has `error` and `traceback` instead.
