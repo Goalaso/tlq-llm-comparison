@@ -1,0 +1,154 @@
+{
+  "function": "T",
+  "version": "v1",
+  "model": "chatgpt",
+  "provider": "openai",
+  "requested_model": "gpt-6.2-sol",
+  "reported_model": "gpt-6.2-sol",
+  "asked_at": "2026-12-05T02:49:52+00:00",
+  "prompt_file": "prompts/T_v1.md",
+  "request": {
+    "model": "gpt-6.2-sol",
+    "max_output_tokens": 64000,
+    "input": "Write an AWS Lambda function in Python that transforms a CSV file of sales records stored in Amazon S3.\n\n## Environment\n\n- Runtime: Python 3.12 on x86_64, with 2048 MB of memory and a 15-minute (900-second) timeout.\n- Only the Python standard library and boto3 are available. No other packages can be installed.\n- The only writable location is /tmp, which has 1024 MB of space.\n- The function must process an input file of 1,000,000 rows (about 125 MB) within the 15-minute limit.\n\n## Handler\n\n- The code must be in a single file named lambda_function.py, with the handler function lambda_handler(event, context).\n- The function is invoked with an event like this:\n\n```json\n{\"bucket\": \"my-bucket\", \"input_key\": \"input/sales_10k.csv\", \"output_key\": \"output/sales_10k.csv\"}\n```\n\n- It reads the CSV file at input_key in the bucket, transforms it, and writes the result to output_key in the same bucket.\n- It returns a JSON-serializable dictionary:\n\n```json\n{\"output_key\": \"output/sales_10k.csv\", \"rows_in\": 10000, \"rows_out\": 9000}\n```\n\n  rows_in is the number of data rows read (not counting the header), and rows_out is the number of data rows written.\n\n## Input file\n\nThe input is a comma-separated file with one header row. The columns, in order, are:\n\nRegion, Country, Item Type, Sales Channel, Order Priority, Order Date, Order ID, Ship Date, Units Sold, Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit\n\n- Order Date and Ship Date are dates in M/D/YYYY format, for example 6/17/2013.\n- Order Priority is one of the codes L, M, H or C.\n- Order ID is an integer. The same Order ID can appear on more than one row.\n- Units Sold is an integer. Unit Price, Unit Cost, Total Revenue, Total Cost and Total Profit are decimal numbers.\n\n## Output file\n\n- Columns, in order: the 14 input columns, in their input order and with their input names, then Order Processing Time, then Gross Margin.\n- Order Priority: replace the codes with words: L becomes Low, M becomes Medium, H becomes High, and C becomes Critical.\n- Order Processing Time: the number of whole days from Order Date to Ship Date.\n- Order Date and Ship Date: write them in YYYY-MM-DD format, for example 6/17/2013 becomes 2013-06-17.\n- Gross Margin: Total Profit divided by Total Revenue, as a fraction (for example 0.25, not 25), not rounded. When Total Revenue is 0, Gross Margin is 0.\n- Duplicate Order IDs: keep only the first row for each Order ID, in file order, and drop the rest.\n- All other values are written unchanged.\n- The file is comma-separated, UTF-8, with one header row and no index column.\n\nRespond with only the complete code for lambda_function.py in a single Python code block, with no explanation before or after it.\n"
+  },
+  "stop_reason": "completed",
+  "usage": {
+    "input_tokens": 683,
+    "input_tokens_details": {
+      "cache_write_tokens": 0,
+      "cached_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 0
+      }
+    },
+    "output_tokens": 1303,
+    "output_tokens_details": {
+      "reasoning_tokens": 516
+    },
+    "total_tokens": 1986
+  },
+  "code_only": "pass",
+  "response_text": "```python\nimport csv\nimport tempfile\nfrom datetime import date\nfrom decimal import Decimal\nfrom fractions import Fraction\nfrom pathlib import Path\n\nimport boto3\n\n\nS3 = boto3.client(\"s3\")\n\nPRIORITIES = {\n    \"L\": \"Low\",\n    \"M\": \"Medium\",\n    \"H\": \"High\",\n    \"C\": \"Critical\",\n}\n\n\ndef parse_date(value: str) -> date:\n    month, day, year = map(int, value.split(\"/\"))\n    return date(year, month, day)\n\n\ndef gross_margin(profit_text: str, revenue_text: str) -> str:\n    revenue = Decimal(revenue_text)\n    if revenue.is_zero():\n        return \"0\"\n\n    ratio = Fraction(Decimal(profit_text)) / Fraction(revenue)\n    numerator = ratio.numerator\n    denominator = ratio.denominator\n\n    if denominator == 1:\n        return str(numerator)\n\n    # A reduced fraction has a finite decimal expansion only if its\n    # denominator has no prime factors other than 2 and 5.\n    twos = (denominator & -denominator).bit_length() - 1\n    remainder = denominator >> twos\n    fives = 0\n    while remainder % 5 == 0:\n        remainder //= 5\n        fives += 1\n\n    if remainder != 1:\n        # Use exact fraction notation rather than round a repeating decimal.\n        return f\"{numerator}/{denominator}\"\n\n    places = max(twos, fives)\n    scaled = abs(numerator) * (2 ** (places - twos)) * (5 ** (places - fives))\n    digits = str(scaled).zfill(places + 1)\n    sign = \"-\" if numerator < 0 else \"\"\n    return f\"{sign}{digits[:-places]}.{digits[-places:]}\"\n\n\ndef lambda_handler(event, context):\n    bucket = event[\"bucket\"]\n    input_key = event[\"input_key\"]\n    output_key = event[\"output_key\"]\n\n    rows_in = 0\n    rows_out = 0\n    seen_order_ids = set()\n\n    with tempfile.TemporaryDirectory(dir=\"/tmp\") as temp_dir:\n        input_path = Path(temp_dir) / \"input.csv\"\n        output_path = Path(temp_dir) / \"output.csv\"\n\n        S3.download_file(bucket, input_key, str(input_path))\n\n        with (\n            input_path.open(\"r\", encoding=\"utf-8-sig\", newline=\"\") as source,\n            output_path.open(\"w\", encoding=\"utf-8\", newline=\"\") as destination,\n        ):\n            reader = csv.reader(source)\n            writer = csv.writer(destination)\n\n            header = next(reader)\n            writer.writerow(header + [\"Order Processing Time\", \"Gross Margin\"])\n\n            for row in reader:\n                if not row:\n                    continue\n\n                rows_in += 1\n                order_id = int(row[6])\n                if order_id in seen_order_ids:\n                    continue\n                seen_order_ids.add(order_id)\n\n                order_date = parse_date(row[5])\n                ship_date = parse_date(row[7])\n\n                row[4] = PRIORITIES[row[4]]\n                row[5] = order_date.isoformat()\n                row[7] = ship_date.isoformat()\n                row.append((ship_date - order_date).days)\n                row.append(gross_margin(row[13], row[11]))\n\n                writer.writerow(row)\n                rows_out += 1\n\n        S3.upload_file(\n            str(output_path),\n            bucket,\n            output_key,\n            ExtraArgs={\"ContentType\": \"text/csv; charset=utf-8\"},\n        )\n\n    return {\n        \"output_key\": output_key,\n        \"rows_in\": rows_in,\n        \"rows_out\": rows_out,\n    }\n```",
+  "raw_response": {
+    "id": "resp_0c18311c82b82f58006b137bdad1f887d09a53e29deb9bee05",
+    "access_programs": {
+      "cyber": "standard"
+    },
+    "created_at": 1796439003.0,
+    "error": null,
+    "incomplete_details": null,
+    "instructions": null,
+    "metadata": {},
+    "model": "gpt-6.2-sol",
+    "object": "response",
+    "output": [
+      {
+        "id": "rs_0c18311c82b82f58006b137be1d30087d0ae5d055e92223d54",
+        "summary": [],
+        "type": "reasoning",
+        "content": [],
+        "encrypted_content": "gAAAAABrE3vhy3B-TquBxOLuBJYUuvVRAhlWPoMKsqVr6_8vJILHAmqp2GeJ1iSAPXj-yA-z-ulgmPzIdWtvVLIP4iMG3Ncjw79tEXnJ7JbXmsSWT37GHGnoaeTRjyJDvAQGGPflujdd5uTLsNmr_96bXIKGwD5b8Chg9Ma3i_1dhGUNVHe69MWemehAEdxOBws7sVIAi5WEfuiy1X3kt8NRLThpJcC8PvQ1ZanGeZzyNinsmynWDZobBBZgeJUKancA-UolpSKxzJ_ufW9cxryIMtShj355XCF3MTJa337AJCGGeE0IeVS_bRpfp049y0ipnVWYD5F1fJeNSkL2yHUrA2_kD0zcVCrQaec4IDgvdVVZJxqY0Ja52kSHlQ2vEhBBijop9PgaD7bc9Kfkwz9i4X2O0aiEZ8Idkt64RlkVkjL53aL4Qxet06B1wOacU5HAVAMk935e79l4sBwg3X1TXWSYhfxZVm2TBVtcFztM4hTFwiA1Fd4iHwcFU3c3_BGfEY-z8u2y2kybLl5kvPiX74Wlqv2zrXUMY2uI9YnIxk6f36A5Iz8t-_hYIBofFnvSajCNwI-2Rm5owsm1PH84sLAMXfQ186VBmnqPk1122dqUxLH6Xq01_1fxpvOP-zPXdsdRnSoOmLKhA8iF8We2TmnWKLr2cOzVKoOK5qUepR0aEjoXWFNGWvsoaejc-Ciwfm0S3tayv3K2IrmYI-m0ObNPdRoowIpdzz4553qmQHzmd5QbDh3bYfyYIuLdQRp7AqGe3jcovOvQlr1igD3mk-OwQqzF2EnsVD7imMpbEVsTd2BgGR7GwtfPeK5vVTQDnTGrfnQATfIgnknH2N9nLut6GxqxNmNGRMICWw_M4FUwrANyCQ1AU0msi5LnQtLRtVSK95FORhoseXTyTXslEFmphOMrHoZ8ykM582euU1YNDAnvrktJQRnAM8kuiOXi_dVExnXyK805CbkInv0lWC0hsD2NTbYqwc5pEPgFM6MjKH7Gn7bFanPkLWmTTyEP8tfW8soHyZNZ_U9s9KBeb3YZHF-kKUB_Khk6PpC5j4rXc91nCV9LkZUhuSyCu8Y-aOWJq2Z5Z-6-y-4ARc8VfZlLAeHPFzitg55iJqvWTcGo3g_kzCXptsbCb1Dat3casytQG4qF2xFNPx99DZbVgtzggx3xsdYNu2MSOVFvHSWoLGtWxIs4Dq6jmmXGCLDPytnAzqDWfrwua4Lpkg2ohkmlhl563onepahHavG3bhWhkuha7Nyx9-am3w4kHk6oWud1GPIxve7ZObhzyy8BtbZhJ3JdWgfNzqot4h3KGEbgJi0Vxg19oy9QiegbElobhdqmk7I6iW1A3qLPQPXDXAe--5nCv7JSNEEyTUyH-9AR4sBfGfX6VxTASKRJo4Rk2s8IQsgMdN3BiG7tvTcStU7_-scUALDjeqPw29HP6d3qsFIrptDu57_-pa0cGjeJ6JarKrSfRQAivOTdXzDlWnLdgy1JPHPV-YMcHRUtxJ69ftX0Dw8JtW25EGKX-KxIjoimN6phSmwJRN2e-EMWMW35jbuocBuQqbFAT0_KpX1J_dvDSd2twI7WQJB5FW7KZy0H_Ra0jYn8VzkBBlV7LMpBNJbGB5PVui3ttOD2hZcqu8-Wpq4kmFHD3NIdmWFohKTBJTikJVPdjwRGNYGhYEYubioQYsuiTa9m0vvhmJCc4KYctDv8PtOo-P-R_GILmxX0yl9ALtlgfh41SJEO61FjH6cGT9hf46c3DBqNAawRY6RWQg6XL6AANbczzGO81xLkLjfpisnyMDB9HjkN2XoJmQKokTrfUT4ywm09FqWVjS50zV83e228eya71sOcoLJVq-JNUibnY6_bMciO36Jwhywfkf-idbCJQ5khAAaAAzgEHOzffZMoeC1zb9KTqxhJbnkmHd0fxL-X88aHYUBGfsQFnHLdSKoJeRX14hDsR5wed1XAt_dtonLO98Zp7oN9Ft2lqasgry7MRjJ061HuqvKAoNWi5akEdsX2i9pVTH8WAtF_KEnWpi2OaR7M4D1Kcx5P5ABswFO6qVkCI8zGKG8q37IxFG4WoNSeSEeoejnzMUTg4eNWmrDqNU5jIoNp59CK8ph4sFJx9-himkCn3Bl2YNq-wsL7EJKSd5LeC_ziCgf7UR60mH6EfO3-NxxdPZwOEfoFUOQzjTayZinWM857XGCE_UEB0HVAZDOlHJoXGn8nTUuKV9iRPKemZqfeT0ldDsj0V_AKKnK3fy7-AEJb3cZD8Phs1CwxaV7g_JW4oKpRD-bMUIFs7LgteRNkbMZHTTfURq6702U4mxQgmylkTtx0SV3xArtWAvwB9yPb5PKQxGGlPqxR2U9qcLjfL1UDv5DiGkxHHpmv9cDixvXMELWdarAyegV9uL5Sdac0VfcuaEgTIoc8yDLyiViH6kWdy61QbIgAC-ZXSBiWrB0Ev91fRmgRsqFKmOv2Fqj_NojjYxEsjGvENJwYgYRu60S2jGx6FLKn4zFzmnETN9FiIkWLro2MKm-ysvHpsSiFkBEErf6B6KkEYb-nHDO0cEjaozJQOcexyWUVzmBVHpA33Rg4XW_AeAZiMqNhuumiNKqQ9lBC32zhu1PskopAOkHQ1K5rMpPhJdoZi0rHkkgDhT9GClEoBC0nDVTV2rcJv-SdjzXdlhp08brU5PCNHUatKSFOL-uRM7ZJ7hu38NwMtwaA1o7Ygj5jeH7LAShxZ3nVe8C9ofWHA97XiZbzFRabI6rfjU1u0_pGn0k0e6H8Zip4zU16Z2IJ7I9d3lxqDIQMvYTaFgk4jkiYAMFtCpFfWKeoep7g5UBbhvkBtG0NhrWIuzTKtkm8veXIPqDMmR5LYgyBAzaVFXAkXjJQz03yu3hqad6lOvaDMmAKcjy62Yz9n2djwdyIr9T8QIxycCNEL3-fhLK4kZ9aafFacfKKHd4920TKVaSTvjCslCqzJy2ORtWe-e0SDpfaJ36teHx-Y9AxFufPMOV6cFUODJdwh7NunhnsXoJwBpe4Ds--JP07hG-oqDVMr94RkVS1PBawMLZiuB36QdeOFzO4eRtnRzJoGngqpliB_GFEWCgZlfmPWcW7yUvqxd1w6OVnTJoOUii27hZYjHxWKqEauFefcfCAvaE3IGQLGU02hAdSDUiHxo0tHDjMpKXBD-3tpOjleztXUvrBu_39OW4uoomXF-a7xIZua4CKC9G477f0riu15-_RKzq3rvsaO5MZEtXEuMGykZcG2abEHnS773rs3UQiOZ7mfCMK2cDVpRE6oL44eNnBesaJjC3qIpshkvAgdQLdHcVoKs-Y5yHWJN7L-s0tUSHzeimeFMOipkxaeqXW8QXOYOI7GhB-x_czges_sXV7wLx-Gt4PUu4sufLur9jryDJSbg_d0Aa29_TyXTinSX0V69kXLqwJFtpJ9ZYx4V4RcSGs5jYIn3OT_XFXh9UuVpk8Any7-70dF_L4KE147pA9xeAbeL2muliBOGVEAl03HLRf7l1lMR0-kxtYG2fBDKuLefRwwYq_K2xrrT3TSRSC9XdpmIfpEycKIJxB0itGRvNlyC7sNSy8r4khrQUwgDidyQG1ayazoZHFJ2g843_Eewi4ayxN26uyAcZygtuFlOUJzCAgNI2Bn5O1Xymnnbore8dS_rLSBVkPO-uvj_jQP4KmhtsOZx2AlcOpE--rwz8XBxZsXXjV0p-MI-35sUgIn_in1H7fM4Z2vTgXjPY0RTmdTZgncyNEdaqeGE80b51c_ve01n-IXpqQyc54oSpUZ36mI-U9pn4rFYvtuez8quZjbPfyZoWeDaGTFnG1DPgQTXxWsKrVQQI_hRmFmHT7ym76kZImicTj5SOQwlDPqjjvhXwLprkvkW30sm_TQLmnhrUMXd5htZlTB-xQPUGXgJkCgyo9uJWiKBeWkpow-JZoLFxmqZYpK_EwySjPctaGGcYVEmhaBUOkPtlL3Fgw7XxkdlPpEHplqiqwgKYDIgChEnh6WgRv2hWMQu0ZS_2U8Ss0kXOuCWj3dWBGmfLM8WUmLOk7tRxnYLa06p0llRJfUBw9RC3DLw-rCSg1XvSQW-jtOcUrTeip5WqKOWFgHpVlFDX1HQ20Af_XLSoL8lZ5JnmZc6rY228teVvairc0PE0fyPrrflX3std1erMQmVpje1_IDpOJsTya-iCGvgoeSsn5Me3vThD_HJMxPCcJ_z0tplkv4pXf0G3yLUt90DCoAazTxlmwTzvm_SwnaFUHyQxEZ7LWWjJKA1hgZVjewLwe7JhwYLkNz3HY5-y9JUTLWCYZGpWa8NOM8D2wCQNWqUnZb84MCAw2lyQl6BcUAE4JwJ3VnmIVn7Pc3Ey718wK8JRYRlvyI08ZfqBzcTh1ODWJSW7KLmqKnJ8t-lkAh_4J4myikOsqQqs85xSz4vJvjgokOGb0BNrPmq4i4ycrP_5XLd2MfQXD9Bh3UqXQ6z1jWHVSHwh-pcBMIFIV1vbDEdzU7cdc5A15_7SZYkM6ZIHZP5cub1FUvg7icUOFEfex2HY8OKWek_jxFU3P2QFb_uTHP2eMeEXRl32Gu3LdCWBWKz0Iv0fbcFDDuUoeS9-NYcDkjOMCfF6Mw-vAOLhYBfvOtzJVvUbgvZC1j4GRyzZuJpVNTdCRsb8Dk1E0Sp-sVvKQJt5qPMgktUMGTKDUUZvoHVhkwkQgEvSWCB1kbVE4-tPNxwb4vrhR9STRVghzKggU4AfIM6kqgU--5hQAfOM5zovoXH481NzHBh46WSth9ejH4k8_PrObhjaWuKaSPRgVoW9CIPWofk91asYsvZdl5KuDb0TTvyfuCIsRn-toSkaDSrrHAmDkcUAJiWWi6ok2KW2rc2xPjaW8_NCBTayARsenrgRDzhF479SdC3oiDLdeEE7tWddHnnzQlQPxBnQ7I9eAqgTbqG-n0DrOvBiip2fjpWXFkXfnHywTarz-m0YoZHpjh2TDf-8DQtCgr86OfbdJO7Zd2DXmRHaG11KvSNCZftmYCRUJe6g1tDDbHHyjdQO2IU3MgY5_dLgFXv3fssl5UNc1y6xHwen7vyqlZ1pUwz-0D3GPgKzpyTe4sRCRgOS1fDgINTtldt1cG_jxx4AUqyvMf-NweMO8Ja4LT1P7nsuZNm8jMWuBDI-KMfRI8GVOg60MSr6AK_mGLhpmFkxJKP-h5lZ77X5DK9C_zgO9WTklP8lmgn1Nw4Rg9Oks63ak98rYMommRxm4JyXWMr1yEQWEddXENjvgXkcVSb80L070UYeftcYRv0rpnR19ngUuRN6pbnN9BXCaGfT-Ly1cUoDK1s5iD9grXVRD8l1I43XDyiVQyEYdOnsJT0h4jZyksLbKIUtJyB2nHiT3HvmLbT-uwmjH2isIKYQKEx4K4Sy1UbV--3APtmByUF9n005tjH7jm5dQ3rMWWiVjDALqAX0Ku-NbBuyqIIuJKfFVZBElXrDsucouCARnZ4jekmuuZPfuJ1a5oxufPe6JbBovJ-t3ZYlth7BU_MmeM79Bo29PhGcGcmOBSWgMW-XvMgZiYoiFnhxa2_9QtIzZOAo8byBWA-ZZwQuiSub6XfNhClLL1TXrs-XOKKmWP9tJlcFIW7bbdP5CyLwcZify37nZPurlmYyZfqmxlRNXeuwyQeGnLwEikL1arBODeSGZWaUKEl5A5BnKTup7-eF5o-687gVRlqDU097pKe1KB7HCM5-9eTC5CmmtCKteSUgiX5zU7NN629Cz1lH9kxALEh35QxgTXmU2UQESjjaVyVILG26o18ICTTBQG_UAe369BbBkbY42314-gQzviSK8SevA1Di8YQjtoNoabm8fzZCtg7mkXwz4UgDAAvx3ns7bSX-cE4kKd_g26QNnPdXiwX8Q9QnGAlvKwbwwu2gjZqS6LWcfEsExWkMiw9fZvKGI359Pk2vq_85arPzgUsBiDbOLwBUAnMFDouc8v-d9sVnWlauBfPGGRzmxZpU0OnWp5KKZnmZUrUt27ioVcg5TfcOGDpGGDHpMkmzSuXasEuSi2J0k8l8nTQWzzksFIoWPVub_sgkn3DeNGhF3hEAY3GLWBzwCBZ7q-khq_erEQEQUX_BZlzOT879w4tQJVC2kxgNDpjremOLfwpIPRJIjHf3Oh3DKWU_gqEX1CNH7OUN49qBoEvTmEYU4iQMoXT1PMqMV8MqXFd2d_oZVzGY4WrYMkNCELAhbMKPeSxPAQoF09fxZ_MlM0K-zdj85F3AspNzKTi7gTrHrK0-2_sql4IzzqlHPh3P-7ZpUIQdf4_F9MqLETws24q21HZ-TgB8wBT6qzo7C-uZ9OgxMm9258o5Ju6Qlr9syucomUR_pgu3PZgKDgxosw_wtJHSPHXhqSTMA9E8n8LWvh-QLRKhFZhhbn0FOjZwPtLWeTw8gRPpQrSOKKv2j4K-0ARXdUPlU3YtgPC3RH2Br3THDrjFm15MnsVRLI6ZkLWcz73doz6IuCT7kfNbJgoo8rK_HGhLzbsvIDkJQgO1p9Vj-tAznBhUohPN7PhryXJgnhlAdZxgL42v9renYfk5ejwUWLIDudJqwAlEMg4ezm0pB0RIVAV8vUxs8RFCQhRZSdT2clSIOCBknLJW6bRp_9kIOGXTnNQ73kyopc67yYo0al7ECF-VM1DNfhtaSexpnBwtcCNZ3EzVZ26d_5sPXs0vtUpB5aNYSATkrt9eBqiGhOiugWaBLt9XRiVUNnPrbQ5LuMtjp01IzehxJnolBNP_2w9OinFr21PY__ZeEBYVOn_DFxjGeOXH0aUgqTOGW-HKqIhRHq70Ef7gn1CadQs4N6g64j4vmAVKRi6L-mcFH0WMd2g_3Zd8bptimWOtMkmFap20QL0d2M3y2QK13AP245PRmTcIjdz1DI5j6jHbHyH8HIpLaBilXMPGr7zra0doo5XGiHuS25o2yCZLPHesv5t3pMqk3RGAoyGTDSaFlJPSDUCI_l54BKAfUgRBXDLM-_fYP9WuWJDKz71rtJxTLhTzkyBsRJD-cuIwAwvshPBoc3V4Jr_AFmaXclDae5ZibQsiYwqLV3iOP1O79Lav-gNVzgrvjqm8GP2xV6YCVicAvF9MfUtiTk5reY7TTN8fw4pLL1-JMXd4i5z8J0vz-DmmfOFLagovW24tskuWYDriB97ogEJOWd77TIym5XoVKZ74Upj07ugYo7yILr2hauw-Ad8Zn88Q1GFt0pQcPbcDQJtqNNHe232c_EknkY3DVm2YWUsQTafDJ4bH5C4GxYK_aqCNUO3GEY-vdUsgUEjgcahHkYKTJvvrtJ92TA1_LJONALRvLY_Pt_Xd0yKpHkQnMtu76SOfZ0-vlm8sQ8-QovWgMKjo8prJCIlrktvjG6BTnGhPVIJg8hRecLu9w0EGlENLZ56I3tzAq2XOWk5pL_J7DTj8xDgad55kDicXwujoTkqylTnArJ0TIgBB9rIael5KHfVbRfYi-QQe7ZyAmOw3P--AJxxXmyPMhoD1qit_MwaqcAmfcNGTHe1zCYYQP_XGTrbvLQSE0xkaheo20IGG_WbUpOzepT3XOZy7bwgfZcwN2428ula489aS_nDU0sEUiSLeEWmaFM7SUVOwDjoN_A323jvOpK5e-Vh_9MomKSWKriT5MkD4y5rO5OsNPHQaV2171wfyBsVmt8AcL3P5EtMy_Su6nAZDA6YgpOSPMSOZVsW9K1U-3MB1uE2VMe3CZAj5rCuqNywvnEWb3zadR8g0VuFQkyMe-ia4HVD9M_XJNa5nI179yMrcxIn32UdYnHb5fAAS7BXPU0JiMvCBLkOjvltv618ScfvkoZwgorklFIt5ZXHeXJy9Ucx02hWcqQXyJ7wqSVNi12pguTv7FyeHaxrF9aVws5i517lst_oJSjXm3hzs8IBgBnSzV7Gmeq7fPmjACbL0U6n9pL3k2Zi8Xa4GyxdVl8WCsehzL4_2aurfb7VlygN8R32P7Spzmsdpos8kcVboVmc05tY1ytqCgLqAQ8-oV-o4IGZ1bw_t01DpLid-1Ko-W7VhAKIfJwlfCy-Gf0JBN8g42j1Rb7j09JxpFShyvRE9hsWLFFR40BgKeKn2qjBwsx5LMYnJ3TJ_hIY7kAkrgaaPcAS8hGlNmBT0j1e1ycPROc0R_fYy8SdJnCWGm1eBuQC4qWQtw1Sc69adTHboCyMmBbypHFRk5OGOoQRz83WWuRStr8QsXtBpxZZp55zgRr2xVHm2HaB7tm5S8Q_oNkgvyHkbOWhwBxHKiNKZbjPtNvVL7hP3gumaJ-Mm7GtwLBlyTcESOicoU1eysK5BLInhsflU1AaJEBC7zotguiuchQZJsz09HeOItJQXp1_nrFU31qEC3Jqh79DnR6cY3To_9dxiQAuFCKrRXCJMy6oooIP8iy3ExZiEEZrAgqj-SPwzzSlp-j77xausrVlnO88B4-GZUkT8ZDb5_5zZQzc98wWoPeBR9euIy3BmAAscvraJCNYnCToJJMGvJAgQ6MQN2SO13QafdlunjYyeox4CfyKjOPMR8RKF0ItPpyOFKz5iwiZlUKH2Ibw4MulBe5vWfyKh77tfOzfkij_kq6fEu8ZKPmm-I0AOYYxNdd0F5ZQcJkTBX5H_0ZWWC17FNtjJBLirRD72c8qSL5tD9W4MJRP9eR7r4tMcq0ctRpObVjw7GdKcEOo8QhTxHSAW3tarPLk4HgfLQes_qqxrLXViA-Au9PoZfjqsUG557AF676KSS59nkhSCo-u3op197Yu178oyH9YMyC1AQztrU636C-KxjGaM26WIUpZbulxmqhgP38R6asxHsXnqe3URargjroIGY8ZdBU3VQJLy9KGURG6X6yWBuY40YKier_jxRVAJgZJxy4K7UOjs_xmJa4xk8DiX_GkolMa1gJVWvEgcspGmm6vg6yvx1aLBzkfDhQO__pwBEgKBtLcdBddbnsziomI3ksgA-wpAUlv5jFhLzyh1738dG1JmMx985tXzTvO_K8dKhdPmCxPkfAnQUGjAQS-q_",
+        "status": null
+      },
+      {
+        "id": "msg_0c18311c82b82f58006b137be1dde087d0a14b987793b30052",
+        "content": [
+          {
+            "annotations": [],
+            "text": "```python\nimport csv\nimport tempfile\nfrom datetime import date\nfrom decimal import Decimal\nfrom fractions import Fraction\nfrom pathlib import Path\n\nimport boto3\n\n\nS3 = boto3.client(\"s3\")\n\nPRIORITIES = {\n    \"L\": \"Low\",\n    \"M\": \"Medium\",\n    \"H\": \"High\",\n    \"C\": \"Critical\",\n}\n\n\ndef parse_date(value: str) -> date:\n    month, day, year = map(int, value.split(\"/\"))\n    return date(year, month, day)\n\n\ndef gross_margin(profit_text: str, revenue_text: str) -> str:\n    revenue = Decimal(revenue_text)\n    if revenue.is_zero():\n        return \"0\"\n\n    ratio = Fraction(Decimal(profit_text)) / Fraction(revenue)\n    numerator = ratio.numerator\n    denominator = ratio.denominator\n\n    if denominator == 1:\n        return str(numerator)\n\n    # A reduced fraction has a finite decimal expansion only if its\n    # denominator has no prime factors other than 2 and 5.\n    twos = (denominator & -denominator).bit_length() - 1\n    remainder = denominator >> twos\n    fives = 0\n    while remainder % 5 == 0:\n        remainder //= 5\n        fives += 1\n\n    if remainder != 1:\n        # Use exact fraction notation rather than round a repeating decimal.\n        return f\"{numerator}/{denominator}\"\n\n    places = max(twos, fives)\n    scaled = abs(numerator) * (2 ** (places - twos)) * (5 ** (places - fives))\n    digits = str(scaled).zfill(places + 1)\n    sign = \"-\" if numerator < 0 else \"\"\n    return f\"{sign}{digits[:-places]}.{digits[-places:]}\"\n\n\ndef lambda_handler(event, context):\n    bucket = event[\"bucket\"]\n    input_key = event[\"input_key\"]\n    output_key = event[\"output_key\"]\n\n    rows_in = 0\n    rows_out = 0\n    seen_order_ids = set()\n\n    with tempfile.TemporaryDirectory(dir=\"/tmp\") as temp_dir:\n        input_path = Path(temp_dir) / \"input.csv\"\n        output_path = Path(temp_dir) / \"output.csv\"\n\n        S3.download_file(bucket, input_key, str(input_path))\n\n        with (\n            input_path.open(\"r\", encoding=\"utf-8-sig\", newline=\"\") as source,\n            output_path.open(\"w\", encoding=\"utf-8\", newline=\"\") as destination,\n        ):\n            reader = csv.reader(source)\n            writer = csv.writer(destination)\n\n            header = next(reader)\n            writer.writerow(header + [\"Order Processing Time\", \"Gross Margin\"])\n\n            for row in reader:\n                if not row:\n                    continue\n\n                rows_in += 1\n                order_id = int(row[6])\n                if order_id in seen_order_ids:\n                    continue\n                seen_order_ids.add(order_id)\n\n                order_date = parse_date(row[5])\n                ship_date = parse_date(row[7])\n\n                row[4] = PRIORITIES[row[4]]\n                row[5] = order_date.isoformat()\n                row[7] = ship_date.isoformat()\n                row.append((ship_date - order_date).days)\n                row.append(gross_margin(row[13], row[11]))\n\n                writer.writerow(row)\n                rows_out += 1\n\n        S3.upload_file(\n            str(output_path),\n            bucket,\n            output_key,\n            ExtraArgs={\"ContentType\": \"text/csv; charset=utf-8\"},\n        )\n\n    return {\n        \"output_key\": output_key,\n        \"rows_in\": rows_in,\n        \"rows_out\": rows_out,\n    }\n```",
+            "type": "output_text",
+            "logprobs": []
+          }
+        ],
+        "role": "assistant",
+        "status": "completed",
+        "type": "message",
+        "phase": "final_answer"
+      }
+    ],
+    "parallel_tool_calls": true,
+    "temperature": 1.0,
+    "tool_choice": "auto",
+    "tools": [],
+    "top_p": 1.0,
+    "background": false,
+    "completed_at": 1796439018.0,
+    "conversation": null,
+    "image": {
+      "context_compression": "disabled"
+    },
+    "input_transformations": [],
+    "max_output_tokens": 64000,
+    "max_tool_calls": null,
+    "moderation": null,
+    "previous_response_id": null,
+    "prompt": null,
+    "prompt_cache_diagnostics": null,
+    "prompt_cache_key": null,
+    "prompt_cache_options": null,
+    "prompt_cache_retention": "24h",
+    "reasoning": {
+      "context": "all_turns",
+      "effort": "medium",
+      "generate_summary": null,
+      "mode": "standard",
+      "summary": null
+    },
+    "safety_identifier": null,
+    "service_tier": "default",
+    "status": "completed",
+    "text": {
+      "format": {
+        "type": "text"
+      },
+      "verbosity": "medium"
+    },
+    "tool_usage": {
+      "image_gen": {
+        "input_tokens": 0,
+        "input_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 0
+        },
+        "output_tokens": 0,
+        "total_tokens": 0,
+        "cached_tokens": null,
+        "cached_tokens_details": null,
+        "output_tokens_details": {
+          "image_tokens": 0,
+          "text_tokens": 0
+        }
+      },
+      "web_search": {
+        "num_requests": 0
+      }
+    },
+    "top_logprobs": 0,
+    "truncation": "disabled",
+    "usage": {
+      "input_tokens": 683,
+      "input_tokens_details": {
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens_details": {
+          "ttl_12h_tokens": 0,
+          "ttl_30m_tokens": 0
+        }
+      },
+      "output_tokens": 1303,
+      "output_tokens_details": {
+        "reasoning_tokens": 516
+      },
+      "total_tokens": 1986
+    },
+    "user": null,
+    "billing": {
+      "payer": "developer"
+    },
+    "frequency_penalty": 0.0,
+    "presence_penalty": 0.0,
+    "store": true
+  }
+}
