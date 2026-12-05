@@ -14,7 +14,7 @@ aws/              tlq-s3-access.json (S3 policy for the Lambda role)
 code/<model>/     T_v1.py, T_v2.py, ... the code from each response
 chats/<model>/    T_v1.json, ... the request and full API response per version
 models.json       the API model ID for each <model>
-log.csv           one row per model per prompt version
+log_T.csv         one row per model per prompt version (log_L.csv, log_Q.csv likewise)
 ```
 
 `<model>` is always one of `claude`, `chatgpt` or `gemini`. They map to these API models (in `models.json`), all with the provider's default settings:
@@ -77,7 +77,7 @@ python reference/run_check.py load gemini v1 --log
 python reference/run_check.py transform gemini v2 --run 2 --log    (consistency rerun)
 ```
 
-It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S3, runs `check.py`, and then runs the 1M file to check that it finishes. It stops at the first failed check (Runs, Correct or Finishes) and prints the log row; `--log` also adds the row to `log.csv`. Everything it downloads goes in `runs/`, which git ignores. The log's model column is the model ID the API reported, taken from the chat file.
+It invokes `tlq-<function>-<model>` on the 10k file, downloads the output from S3, runs `check.py`, and then runs the 1M file to check that it finishes. It stops at the first failed check (Runs, Correct or Finishes) and prints the log row; `--log` also adds the row to the function's log (`log_T.csv`, `log_L.csv` or `log_Q.csv`). Everything it downloads goes in `runs/`, which git ignores. The log's model column is the model ID the API reported, taken from the chat file.
 
 One-time setup:
 
@@ -97,6 +97,7 @@ The event payloads in `run_check.py` follow the protocol's draft. If the team ch
 
 - `saaf/saaf_wrapper.py`: the Lambda handler for all 9 functions. It runs the model's `lambda_handler` under SAAF. The model's return value comes back under `result`; if it raises, the response has `error` and `traceback` instead.
 - `reference/ask_model.py`: sends a prompt version to a model's API and saves the response (above).
+- `reference/make_query_reference.py`: builds the Query reference outputs in `reference/query/` from `query_requests.json` and the reference database.
 - `reference/make_transform_reference.py`: builds the Transform reference output from a raw sales CSV.
 - `reference/run_check.py`: runs a deployed function and checks it (above).
 - `reference/check.py`: compares a function's output to its reference and prints PASS or the first mismatch. `run_check.py` calls it for you; run it by hand only on a file you downloaded yourself:
@@ -111,7 +112,7 @@ The table and column names at the top of `check.py` follow the draft SQLite sche
 
 ## Logging
 
-Add one row to `log.csv` per model per prompt version. Result is `Pass` or `Fail`. Failed check is `Runs`, `Correct` or `Finishes`. Consistency reruns get their own rows, with the version written as `v2 run 2` and no code file.
+Each function has its own log, so owners don't get merge conflicts: `log_T.csv`, `log_L.csv` and `log_Q.csv`. Add one row per model per prompt version (`--log` does this for you). Result is `Pass` or `Fail`. Failed check is `Runs`, `Correct` or `Finishes`. Consistency reruns get their own rows, with the version written as `v2 run 2` and no code file.
 
 ## Data
 

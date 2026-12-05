@@ -21,7 +21,8 @@ Options:
   --run N           consistency rerun number: logs the version as "v2 run N"
                     with no code file
   --sizes 10k,1m    which files to run (default: 10k,1m)
-  --log             add the result row to log.csv (otherwise it's only printed)
+  --log             add the result row to the function's log, log_T.csv,
+                    log_L.csv or log_Q.csv (otherwise it's only printed)
 
   setup             uploads data/sales_*.csv to input/ and any reference files
                     (reference/transformed_sales_*.csv, reference/sales_*.db)
@@ -56,7 +57,8 @@ import check  # noqa: E402  (reference/check.py)
 
 REPO = Path(__file__).resolve().parent.parent
 SETTINGS_FILE = REPO / "run_settings.json"
-LOG_FILE = REPO / "log.csv"
+LOG_HEADER = ["Date", "Function", "Version", "Model (as recorded)", "Result",
+              "Failed check", "Error / first mismatch", "Code file"]
 RUNS_DIR = REPO / "runs"
 QUERY_REQUESTS = REPO / "reference" / "query_requests.json"
 QUERY_REFERENCE_DIR = REPO / "reference" / "query"
@@ -349,11 +351,27 @@ def main(argv):
     print("PASS" if not failure else f"FAIL: {failure.failed_check}")
     print("log row: " + ",".join(csv_cell(c) for c in row))
     if args["log"]:
-        with open(LOG_FILE, "a", newline="", encoding="utf-8") as f:
-            csv.writer(f, lineterminator="\n").writerow(row)
-        print(f"added to {LOG_FILE.name}")
+        print(f"added to {append_log(letter, row).name}")
     print(f"responses and outputs saved in {save_dir.relative_to(REPO)}")
     return 1 if failure else 0
+
+
+def append_log(letter, row):
+    """Add a row to that function's log (log_T.csv, log_L.csv or log_Q.csv).
+    One file per function, so owners don't get merge conflicts."""
+    path = REPO / f"log_{letter}.csv"
+    new = not path.exists()
+    with open(path, "a+b") as f:  # make sure the last row ends with a newline
+        if not new and f.tell() > 0:
+            f.seek(-1, 2)
+            if f.read(1) != b"\n":
+                f.write(b"\n")
+    with open(path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        if new:
+            writer.writerow(LOG_HEADER)
+        writer.writerow(row)
+    return path
 
 
 def csv_cell(value):

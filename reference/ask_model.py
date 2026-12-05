@@ -10,7 +10,8 @@ Usage:
   --run N    consistency rerun N (2 or 3) of a version that passed: asks again
              and saves to runs/<model>/asked/<F>_<version>_run<N>.json and .py
              (ignored by git) instead of chats/ and code/
-  --log      if the response breaks the code-only rule, add the Fail row to log.csv
+  --log      if the response breaks the code-only rule, add the Fail row to the
+             function's log (log_T.csv, log_L.csv or log_Q.csv)
   --dry-run  print what would be sent, without calling the API
 
 It sends the prompt file's text as the only message (no system prompt, no tools)
@@ -35,7 +36,6 @@ API keys come from the environment or from .env in the repo root (copy
 error that remains (bad key, no credit, daily limit) stops the script without
 saving or logging anything, since it isn't the model's failure.
 """
-import csv
 import json
 import os
 import re
@@ -44,7 +44,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_check import FUNCTIONS, LOG_FILE, MODELS, REPO, Failed, csv_cell, log_row, recorded_name  # noqa: E402
+from run_check import FUNCTIONS, MODELS, REPO, Failed, append_log, csv_cell, log_row, recorded_name  # noqa: E402
 
 MODELS_FILE = REPO / "models.json"
 ENV_FILE = REPO / ".env"
@@ -256,9 +256,7 @@ def main(argv):
     print(f"\nFAIL: Runs ({failure.detail})")
     print("log row: " + ",".join(csv_cell(c) for c in row))
     if log:
-        with open(LOG_FILE, "a", newline="", encoding="utf-8") as f:
-            csv.writer(f, lineterminator="\n").writerow(row)
-        print(f"added to {LOG_FILE.name}")
+        print(f"added to {append_log(letter, row).name}")
     return 1
 
 
