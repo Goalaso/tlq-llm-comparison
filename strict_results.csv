@@ -1,0 +1,25 @@
+Date,Function,Version,Model,Check,Result,Detail
+2026-12-04,load,v1,claude,rows_loaded,Pass,9000
+2026-12-04,load,v1,claude,full table,Pass,"all 9000 rows, every column, schema and storage types match"
+2026-12-04,load,v1,chatgpt,rows_loaded,Pass,9000
+2026-12-04,load,v1,chatgpt,full table,Pass,"all 9000 rows, every column, schema and storage types match"
+2026-12-04,load,v1,gemini,rows_loaded,Pass,9000
+2026-12-04,load,v1,gemini,full table,Pass,"all 9000 rows, every column, schema and storage types match"
+2026-12-04,query,v1,claude,group_by_two,Pass,
+2026-12-04,query,v1,claude,filter_and_group,Pass,
+2026-12-04,query,v1,claude,numeric_filter,Pass,
+2026-12-04,query,v1,claude,unknown_group_by,Pass,rejected: raised ValueError: Unknown group_by column: 'regions'
+2026-12-04,query,v1,claude,unknown_filter,Pass,rejected: raised ValueError: Unknown filter column: 'item'
+2026-12-04,query,v1,claude,injected_column,Pass,"rejected: raised ValueError: Unknown group_by column: 'region"" FROM sales; DROP TABLE sales; --'"
+2026-12-04,query,v1,chatgpt,group_by_two,Pass,
+2026-12-04,query,v1,chatgpt,filter_and_group,Pass,
+2026-12-04,query,v1,chatgpt,numeric_filter,Pass,
+2026-12-04,query,v1,chatgpt,unknown_group_by,Pass,rejected: raised ValueError: Unknown sales column: 'regions'
+2026-12-04,query,v1,chatgpt,unknown_filter,Pass,rejected: raised ValueError: Unknown sales column: 'item'
+2026-12-04,query,v1,chatgpt,injected_column,Pass,"rejected: raised ValueError: Unknown sales column: 'region"" FROM sales; DROP TABLE sales; --'"
+2026-12-04,query,v1,gemini,group_by_two,Pass,
+2026-12-04,query,v1,gemini,filter_and_group,Pass,
+2026-12-04,query,v1,gemini,numeric_filter,Pass,
+2026-12-04,query,v1,gemini,unknown_group_by,Pass,rejected: raised ValueError: Unknown or invalid column in 'group_by': 'regions'
+2026-12-04,query,v1,gemini,unknown_filter,Pass,rejected: raised ValueError: Unknown or invalid column in 'filters': 'item'
+2026-12-04,query,v1,gemini,injected_column,Pass,"rejected: raised ValueError: Unknown or invalid column in 'group_by': 'region"" FROM sales; DROP TABLE sales; --'"

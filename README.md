@@ -15,6 +15,7 @@ code/<model>/     T_v1.py, T_v2.py, ... the code from each response
 chats/<model>/    T_v1.json, ... the request and full API response per version
 models.json       the API model ID for each <model>
 log_T.csv         one row per model per prompt version (log_L.csv, log_Q.csv likewise)
+strict_results.csv  stricter checks of the final Load and Query functions (strict_check.py)
 ```
 
 `<model>` is always one of `claude`, `chatgpt` or `gemini`. They map to these API models (in `models.json`), all with the provider's default settings:
