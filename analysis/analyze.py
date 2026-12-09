@@ -53,7 +53,7 @@ ALPHA_BONF = ALPHA / 3
 OUTLIER_FACTOR = 3.0
 
 
-# ---------------------------------------------------------------- loading
+# loading
 
 def load_results():
     frames = {}
@@ -74,7 +74,7 @@ def check_failures(frames):
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------- statistics
+# statistics
 
 def describe(series):
     s = series.dropna()
@@ -163,7 +163,7 @@ def flag_outliers(df, group_cols, value):
     return df[value] > OUTLIER_FACTOR * med
 
 
-# ---------------------------------------------------------------- analyses
+# analyses
 
 def analyze_warm(warm):
     runtime = summarize(warm, ["function", "model"], "runtime_ms")
@@ -345,7 +345,7 @@ def analyze_correctness():
     return out
 
 
-# ---------------------------------------------------------------- figures
+# figures
 
 def style_axes(ax):
     for side in ["top", "right"]:
@@ -527,7 +527,7 @@ def fig_concurrency(conc_result):
     save(fig, "fig6_concurrency")
 
 
-# ---------------------------------------------------------------- summary text
+# summary text
 
 def fmt_p(p):
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
@@ -633,7 +633,7 @@ def write_summary(failures, warm_r, scale_r, cold_r, conc_r, memory, correct):
     (OUT / "summary.md").write_text("\n".join(L) + "\n")
 
 
-# ---------------------------------------------------------------- main
+# main
 
 def main():
     TABLES.mkdir(parents=True, exist_ok=True)
