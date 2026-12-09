@@ -1,0 +1,7 @@
+Function,Model,checks,passed
+load,chatgpt,2,2
+load,claude,2,2
+load,gemini,2,2
+query,chatgpt,6,6
+query,claude,6,6
+query,gemini,6,6

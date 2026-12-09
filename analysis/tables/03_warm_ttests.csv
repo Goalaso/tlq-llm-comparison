@@ -1,0 +1,13 @@
+function,comparison,mean_a,mean_b,diff,diff_pct,t,p_value,significant_0.05,significant_bonferroni,median_a,median_b,p_mannwhitney,mw_significant_bonferroni,faster,metric
+transform,Claude vs ChatGPT,1591.95,1568.32,23.63,1.50671,4.53644,9.97084e-06,True,True,1589,1562,8.79619e-09,True,ChatGPT,runtime_ms
+transform,Claude vs Gemini,1591.95,1353.01,238.94,17.6599,53.7118,1.72519e-116,True,True,1589,1348.5,2.53372e-34,True,Gemini,runtime_ms
+transform,ChatGPT vs Gemini,1568.32,1353.01,215.31,15.9134,45.029,9.81148e-100,True,True,1562,1348.5,2.53544e-34,True,Gemini,runtime_ms
+load,Claude vs ChatGPT,1286.29,1276.36,9.93,0.777994,1.84653,0.0665609,False,False,1284,1270,0.00175377,True,ChatGPT,runtime_ms
+load,Claude vs Gemini,1286.29,1209.63,76.66,6.33748,17.4102,1.39886e-41,True,True,1284,1204,2.5104e-30,True,Gemini,runtime_ms
+load,ChatGPT vs Gemini,1276.36,1209.63,66.73,5.51656,11.9292,1.38628e-24,True,True,1270,1204,1.84616e-25,True,Gemini,runtime_ms
+query,Claude vs ChatGPT,246.9,280.61,-33.71,-12.0131,-4.20795,5.5913e-05,True,True,231,279,2.04199e-29,True,Claude,runtime_ms
+query,Claude vs Gemini,246.9,286.48,-39.58,-13.816,-4.78795,5.1062e-06,True,True,231,278,2.00058e-29,True,Claude,runtime_ms
+query,ChatGPT vs Gemini,280.61,286.48,-5.87,-2.04901,-2.50965,0.0133585,True,True,279,278,0.396112,False,ChatGPT,runtime_ms
+pipeline,Claude vs ChatGPT,3125.14,3125.29,-0.15,-0.00479955,-0.0125172,0.990028,False,False,3104,3115,0.222724,False,Claude,runtime_ms
+pipeline,Claude vs Gemini,3125.14,2849.12,276.02,9.6879,24.208,5.17947e-54,True,True,3104,2838.5,7.06357e-34,True,Gemini,runtime_ms
+pipeline,ChatGPT vs Gemini,3125.29,2849.12,276.17,9.69317,32.5382,7.02957e-80,True,True,3115,2838.5,6.17652e-34,True,Gemini,runtime_ms

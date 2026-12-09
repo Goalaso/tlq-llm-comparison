@@ -1,0 +1,11 @@
+function,model,size,runs,mean,max
+transform,claude,100k,15,137.333,138
+transform,chatgpt,100k,15,124,124
+transform,gemini,100k,15,138.2,139
+transform,gemini,1m,1,461,461
+load,claude,100k,14,192.357,194
+load,chatgpt,100k,15,127.867,128
+load,gemini,100k,15,160.133,161
+query,claude,100k,15,133.267,134
+query,chatgpt,100k,15,119,119
+query,gemini,100k,15,122.2,123

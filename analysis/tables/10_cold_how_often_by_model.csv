@@ -1,0 +1,7 @@
+idle_min,model,runs,cold_starts
+5,chatgpt,15,3
+5,claude,15,3
+5,gemini,15,3
+10,chatgpt,15,15
+10,claude,15,14
+10,gemini,15,15

@@ -1,0 +1,10 @@
+function,model,median_10k_ms,median_100k_ms,median_1m_ms,x_10k_to_1m,x_100k_to_1m
+transform,claude,258.5,1589,14170,54.8162,8.91756
+transform,chatgpt,246.5,1562,14144.5,57.3813,9.05538
+transform,gemini,256,1348.5,11392.5,44.502,8.44828
+load,claude,225,1284,11603,51.5689,9.0366
+load,chatgpt,182,1270,11875,65.2473,9.35039
+load,gemini,209.5,1204,11014.5,52.5752,9.14826
+query,claude,97,231,2055.5,21.1907,8.89827
+query,chatgpt,77.5,279,2609.5,33.671,9.35305
+query,gemini,108.5,278,2317.5,21.3594,8.33633

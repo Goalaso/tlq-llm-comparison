@@ -1,0 +1,10 @@
+function,comparison,mean_a,mean_b,diff,diff_pct,t,p_value,significant_0.05,significant_bonferroni,median_a,median_b,p_mannwhitney,mw_significant_bonferroni,faster,metric
+transform,Claude vs ChatGPT,14153.7,14156.8,-3.07778,-0.0217407,-0.0397863,0.968732,False,False,14170,14134,0.653379,False,Claude,runtime_ms at 1m (outliers removed)
+transform,Claude vs Gemini,14153.7,11437.9,2715.8,23.7439,41.8243,9.69411e-18,True,True,14170,11392.5,0.000181651,True,Gemini,runtime_ms at 1m (outliers removed)
+transform,ChatGPT vs Gemini,14156.8,11437.9,2718.88,23.7708,40.6365,5.25337e-16,True,True,14134,11392.5,0.000277976,True,Gemini,runtime_ms at 1m (outliers removed)
+load,Claude vs ChatGPT,11649,11948,-299,-2.50251,-2.84333,0.0152609,True,True,11603,11875,0.0190197,False,Claude,runtime_ms at 1m (outliers removed)
+load,Claude vs Gemini,11649,11048.8,600.2,5.43226,9.24132,7.13733e-08,True,True,11603,11014.5,0.000181651,True,Gemini,runtime_ms at 1m (outliers removed)
+load,ChatGPT vs Gemini,11948,11048.8,899.2,8.13844,8.06129,1.36531e-06,True,True,11875,11014.5,0.000182672,True,Gemini,runtime_ms at 1m (outliers removed)
+query,Claude vs ChatGPT,2061.4,2615.2,-553.8,-21.1762,-44.0456,3.41083e-19,True,True,2055.5,2609.5,0.000180635,True,Claude,runtime_ms at 1m (outliers removed)
+query,Claude vs Gemini,2061.4,2336.5,-275.1,-11.774,-11.0994,9.85044e-08,True,True,2055.5,2317.5,0.000182672,True,Claude,runtime_ms at 1m (outliers removed)
+query,ChatGPT vs Gemini,2615.2,2336.5,278.7,11.9281,11.5527,1.51012e-07,True,True,2609.5,2317.5,0.000180635,True,Gemini,runtime_ms at 1m (outliers removed)

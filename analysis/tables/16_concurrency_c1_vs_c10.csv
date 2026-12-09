@@ -1,0 +1,10 @@
+function,model,mean_c1_ms,mean_c10_ms,n_c1,n_c10,change_pct,t,p_value,significant_0.05
+transform,claude,1596,1587.96,5,45,-0.504038,-0.575501,0.590221,False
+transform,chatgpt,1559.6,1557.76,5,45,-0.118264,-0.0573042,0.956592,False
+transform,gemini,1350.2,1337.69,5,45,-0.926612,-1.48158,0.192852,False
+load,claude,1301,1307.11,5,44,0.469918,0.331196,0.753406,False
+load,chatgpt,1264.4,1272.8,5,45,0.664347,0.924306,0.370683,False
+load,gemini,1210,1204.11,5,45,-0.486685,-0.387023,0.715666,False
+query,claude,232,229.186,5,43,-1.21291,-0.216833,0.837532,False
+query,chatgpt,282.8,283.841,5,44,0.368073,0.432057,0.667899,False
+query,gemini,272,278.953,5,43,2.55643,2.20293,0.033997,True

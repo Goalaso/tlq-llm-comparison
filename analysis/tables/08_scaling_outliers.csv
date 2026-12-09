@@ -1,0 +1,4 @@
+experiment,round,model,function,size,runtime_ms,utilizedCPUs,cpuIdleDelta,containerID
+scaling,5,chatgpt,transform,1m,74928,0.18,135650,2026/12/05/[$LATEST]48817ff5dd4e4b03a86dd56a8ede0a2b
+warm,39,claude,query,100k,830,0.195,1450,2026/12/05/[$LATEST]76d721f6f75b4dd4b34eb900d65ea9c6
+warm,45,claude,query,100k,719,0.239,1230,2026/12/05/[$LATEST]76d721f6f75b4dd4b34eb900d65ea9c6

@@ -1,0 +1,10 @@
+function,model,versions_tried,first_correct_version,regressions,correct_runs_final
+transform,claude,2,v1,0,3/3
+transform,chatgpt,2,v2,0,3/3
+transform,gemini,2,v1,0,3/3
+load,claude,1,v1,0,3/3
+load,chatgpt,1,v1,0,3/3
+load,gemini,1,v1,0,3/3
+query,claude,1,v1,0,3/3
+query,chatgpt,1,v1,0,3/3
+query,gemini,1,v1,0,3/3
