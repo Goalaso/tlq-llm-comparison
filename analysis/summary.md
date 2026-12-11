@@ -35,46 +35,48 @@ All numbers come from analysis/analyze.py. Runtime is SAAF runtime_ms unless it 
 
 Medians: Transform Claude 1,589, ChatGPT 1,562, Gemini 1,348; Load Claude 1,284, ChatGPT 1,270, Gemini 1,204; Query Claude 231, ChatGPT 279, Gemini 278; Full pipeline (T+L+Q) Claude 3,104, ChatGPT 3,115, Gemini 2,838
 
-Pairwise tests (Welch t-test on means, Mann-Whitney U on the distributions; Bonferroni threshold p < 0.0167):
-- Transform, Claude vs ChatGPT: diff +24 ms (+1.5%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Transform, Claude vs Gemini: diff +239 ms (+17.7%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Transform, ChatGPT vs Gemini: diff +215 ms (+15.9%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Load, Claude vs ChatGPT: diff +10 ms (+0.8%), t-test p = 0.067 not significant; Mann-Whitney p = 0.002 significant
-- Load, Claude vs Gemini: diff +77 ms (+6.3%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Load, ChatGPT vs Gemini: diff +67 ms (+5.5%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Query, Claude vs ChatGPT: diff -34 ms (-12.0%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Query, Claude vs Gemini: diff -40 ms (-13.8%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Query, ChatGPT vs Gemini: diff -6 ms (-2.0%), t-test p = 0.013 significant; Mann-Whitney p = 0.396 not significant
-- Full pipeline (T+L+Q), Claude vs ChatGPT: diff -0 ms (-0.0%), t-test p = 0.990 not significant; Mann-Whitney p = 0.223 not significant
-- Full pipeline (T+L+Q), Claude vs Gemini: diff +276 ms (+9.7%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
-- Full pipeline (T+L+Q), ChatGPT vs Gemini: diff +276 ms (+9.7%), t-test p < 0.001 significant; Mann-Whitney p < 0.001 significant
+Pairwise tests. Percentages always mean the faster model takes that much less time than the slower one. A difference counts as real only when both the Welch t-test and the Mann-Whitney U test pass the Bonferroni threshold (p < 0.0167):
+- Transform, Claude vs ChatGPT: ChatGPT is 1.5% faster than Claude (24 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Transform, Claude vs Gemini: Gemini is 15.0% faster than Claude (239 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Transform, ChatGPT vs Gemini: Gemini is 13.7% faster than ChatGPT (215 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Load, Claude vs ChatGPT: no clear difference (10 ms apart); t-test p = 0.067, Mann-Whitney p = 0.002
+- Load, Claude vs Gemini: Gemini is 6.0% faster than Claude (77 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Load, ChatGPT vs Gemini: Gemini is 5.2% faster than ChatGPT (67 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, Claude vs ChatGPT: Claude is 12.0% faster than ChatGPT (34 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, Claude vs Gemini: Claude is 13.8% faster than Gemini (40 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, ChatGPT vs Gemini: no clear difference (6 ms apart); t-test p = 0.013, Mann-Whitney p = 0.396
+- Full pipeline (T+L+Q), Claude vs ChatGPT: no clear difference (0 ms apart); t-test p = 0.990, Mann-Whitney p = 0.223
+- Full pipeline (T+L+Q), Claude vs Gemini: Gemini is 8.8% faster than Claude (276 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Full pipeline (T+L+Q), ChatGPT vs Gemini: Gemini is 8.8% faster than ChatGPT (276 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
 
-## RQ1 Scaling: 10k to 1m
-- Transform / Claude: median 258 ms at 10k, 1,589 ms at 100k, 14,170 ms at 1m (54.8x from 10k to 1m)
-- Transform / ChatGPT: median 246 ms at 10k, 1,562 ms at 100k, 14,144 ms at 1m (57.4x from 10k to 1m)
-- Transform / Gemini: median 256 ms at 10k, 1,348 ms at 100k, 11,392 ms at 1m (44.5x from 10k to 1m)
-- Load / Claude: median 225 ms at 10k, 1,284 ms at 100k, 11,603 ms at 1m (51.6x from 10k to 1m)
-- Load / ChatGPT: median 182 ms at 10k, 1,270 ms at 100k, 11,875 ms at 1m (65.2x from 10k to 1m)
-- Load / Gemini: median 210 ms at 10k, 1,204 ms at 100k, 11,014 ms at 1m (52.6x from 10k to 1m)
-- Query / Claude: median 97 ms at 10k, 231 ms at 100k, 2,056 ms at 1m (21.2x from 10k to 1m)
-- Query / ChatGPT: median 78 ms at 10k, 279 ms at 100k, 2,610 ms at 1m (33.7x from 10k to 1m)
-- Query / Gemini: median 108 ms at 10k, 278 ms at 100k, 2,318 ms at 1m (21.4x from 10k to 1m)
+When quoting a single number in the report, use the median. Claude's Query mean (247 ms) is pulled up by 3 slow runs; its median is 231 ms.
 
-Outliers (more than 3x the median of their group). They stay in the warm stats above (that is why Claude Query has a high CV, its median is steady) and are left out of the 1m t-tests below. Low utilizedCPUs means the run was waiting, not working, so these look like AWS hiccups rather than the code:
-- scaling round 5, chatgpt transform 1m: 74,928 ms (utilizedCPUs 0.18)
+## RQ1 Scaling: 10k to 1M
+- Transform / Claude: median 258 ms at 10k, 1,589 ms at 100k, 14,170 ms at 1M (54.8x from 10k to 1M)
+- Transform / ChatGPT: median 246 ms at 10k, 1,562 ms at 100k, 14,144 ms at 1M (57.4x from 10k to 1M)
+- Transform / Gemini: median 256 ms at 10k, 1,348 ms at 100k, 11,392 ms at 1M (44.5x from 10k to 1M)
+- Load / Claude: median 225 ms at 10k, 1,284 ms at 100k, 11,603 ms at 1M (51.6x from 10k to 1M)
+- Load / ChatGPT: median 182 ms at 10k, 1,270 ms at 100k, 11,875 ms at 1M (65.2x from 10k to 1M)
+- Load / Gemini: median 210 ms at 10k, 1,204 ms at 100k, 11,014 ms at 1M (52.6x from 10k to 1M)
+- Query / Claude: median 97 ms at 10k, 231 ms at 100k, 2,056 ms at 1M (21.2x from 10k to 1M)
+- Query / ChatGPT: median 78 ms at 10k, 279 ms at 100k, 2,610 ms at 1M (33.7x from 10k to 1M)
+- Query / Gemini: median 108 ms at 10k, 278 ms at 100k, 2,318 ms at 1M (21.4x from 10k to 1M)
+
+Outliers (more than 3x the median of their group). They stay in the warm stats above (that is why Claude Query has a high CV, its median is steady) and are left out of the 1M tests below. Low utilizedCPUs means the run was waiting, not working, so these look like AWS hiccups rather than the code:
+- scaling round 5, chatgpt transform 1M: 74,928 ms (utilizedCPUs 0.18)
 - warm round 39, claude query 100k: 830 ms (utilizedCPUs 0.195)
 - warm round 45, claude query 100k: 719 ms (utilizedCPUs 0.239)
 
-Pairwise Welch t-tests at 1m:
-- Transform, Claude vs ChatGPT: diff -3 ms (-0.0%), p = 0.969, not significant
-- Transform, Claude vs Gemini: diff +2,716 ms (+23.7%), p < 0.001, significant
-- Transform, ChatGPT vs Gemini: diff +2,719 ms (+23.8%), p < 0.001, significant
-- Load, Claude vs ChatGPT: diff -299 ms (-2.5%), p = 0.015, significant
-- Load, Claude vs Gemini: diff +600 ms (+5.4%), p < 0.001, significant
-- Load, ChatGPT vs Gemini: diff +899 ms (+8.1%), p < 0.001, significant
-- Query, Claude vs ChatGPT: diff -554 ms (-21.2%), p < 0.001, significant
-- Query, Claude vs Gemini: diff -275 ms (-11.8%), p < 0.001, significant
-- Query, ChatGPT vs Gemini: diff +279 ms (+11.9%), p < 0.001, significant
+Pairwise tests at 1M (same rules as above):
+- Transform, Claude vs ChatGPT: no clear difference (3 ms apart); t-test p = 0.969, Mann-Whitney p = 0.653
+- Transform, Claude vs Gemini: Gemini is 19.2% faster than Claude (2,716 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Transform, ChatGPT vs Gemini: Gemini is 19.2% faster than ChatGPT (2,719 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Load, Claude vs ChatGPT: no clear difference (299 ms apart); t-test p = 0.015, Mann-Whitney p = 0.019
+- Load, Claude vs Gemini: Gemini is 5.2% faster than Claude (600 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Load, ChatGPT vs Gemini: Gemini is 7.5% faster than ChatGPT (899 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, Claude vs ChatGPT: Claude is 21.2% faster than ChatGPT (554 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, Claude vs Gemini: Claude is 11.8% faster than Gemini (275 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
+- Query, ChatGPT vs Gemini: Gemini is 10.7% faster than ChatGPT (279 ms less); t-test p < 0.001, Mann-Whitney p < 0.001
 
 ## RQ3 Cold starts
 - After 5 min idle: 9 of 45 runs were cold (20%)
@@ -109,7 +111,7 @@ Pairwise Welch t-tests at 1m:
 - Transform / Claude at 100k: 137 MB average peak over 15 fresh run(s)
 - Transform / ChatGPT at 100k: 124 MB average peak over 15 fresh run(s)
 - Transform / Gemini at 100k: 138 MB average peak over 15 fresh run(s)
-- Transform / Gemini at 1m: 461 MB average peak over 1 fresh run(s)
+- Transform / Gemini at 1M: 461 MB average peak over 1 fresh run(s)
 - Load / Claude at 100k: 192 MB average peak over 14 fresh run(s)
 - Load / ChatGPT at 100k: 128 MB average peak over 15 fresh run(s)
 - Load / Gemini at 100k: 160 MB average peak over 15 fresh run(s)

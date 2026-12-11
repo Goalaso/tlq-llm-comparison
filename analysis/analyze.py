@@ -35,6 +35,7 @@ MODEL_LABELS = {"claude": "Claude", "chatgpt": "ChatGPT", "gemini": "Gemini"}
 FUNCTIONS = ["transform", "load", "query"]
 FUNCTION_LABELS = {"transform": "Transform", "load": "Load", "query": "Query", "pipeline": "Full pipeline (T+L+Q)"}
 SIZES = ["10k", "100k", "1m"]
+SIZE_LABELS = {"10k": "10k", "100k": "100k", "1m": "1M"}
 # Records each function handles at each size (after Transform drops the 10% duplicates).
 RECORDS = {"10k": 9000, "100k": 90000, "1m": 900000}
 
@@ -86,6 +87,8 @@ def describe(series):
         "sd": sd,
         "cv_pct": 100 * sd / mean if mean else np.nan,
         "median": s.median(),
+        "q25": s.quantile(0.25),
+        "q75": s.quantile(0.75),
         "min": s.min(),
         "p95": s.quantile(0.95),
         "max": s.max(),
@@ -136,13 +139,17 @@ def pairwise_tests(df, group_cols, value, label):
             _, p_mw = stats.mannwhitneyu(xa, xb, alternative="two-sided")
             diff = xa.mean() - xb.mean()
             faster = MODEL_LABELS[a] if diff < 0 else MODEL_LABELS[b]
+            slower = MODEL_LABELS[b] if diff < 0 else MODEL_LABELS[a]
+            slower_mean = max(xa.mean(), xb.mean())
+            both = (p < ALPHA_BONF) and (p_mw < ALPHA_BONF)
             row = dict(zip(group_cols, keys))
             row.update({
                 "comparison": f"{MODEL_LABELS[a]} vs {MODEL_LABELS[b]}",
                 "mean_a": xa.mean(),
                 "mean_b": xb.mean(),
                 "diff": diff,
-                "diff_pct": 100 * diff / xb.mean(),
+                # Always "the faster model takes this % less time than the slower one".
+                "faster_pct": 100 * abs(diff) / slower_mean,
                 "t": t,
                 "p_value": p,
                 "significant_0.05": p < ALPHA,
@@ -152,6 +159,8 @@ def pairwise_tests(df, group_cols, value, label):
                 "p_mannwhitney": p_mw,
                 "mw_significant_bonferroni": p_mw < ALPHA_BONF,
                 "faster": faster,
+                "slower": slower,
+                "verdict": "real difference" if both else "no clear difference",
                 "metric": label,
             })
             rows.append(row)
@@ -280,7 +289,9 @@ def analyze_concurrency(conc):
 
     tests_c10 = pairwise_tests(conc[conc["concurrency"] == 10], ["function"], "runtime_ms",
                                "runtime_ms at concurrency 10")
-    return {"data": conc, "runtime": runtime, "turnaround": turnaround, "new": new,
+    runtime_warm = summarize(warm_only, ["function", "model", "concurrency"], "runtime_ms")
+    return {"data": conc, "runtime": runtime, "runtime_warm": runtime_warm, "turnaround": turnaround,
+            "new": new,
             "c1_vs_c10": c1_vs_c10, "tests_c10": tests_c10}
 
 
@@ -385,20 +396,22 @@ def fig_warm_bars(warm_result):
     for ax, fn in zip(axes, panels):
         part = rt[rt["function"] == fn].set_index("model").loc[MODELS]
         x = np.arange(len(MODELS))
-        ax.bar(x, part["mean"], width=0.62, color=[COLORS[m] for m in MODELS],
-               edgecolor="white", linewidth=2)
-        ax.errorbar(x, part["mean"], yerr=part["sd"], fmt="none", ecolor="#444444",
+        ax.bar(x, part["median"], width=0.62, color=[COLORS[m] for m in MODELS], linewidth=0)
+        lower = part["median"] - part["q25"]
+        upper = part["q75"] - part["median"]
+        ax.errorbar(x, part["median"], yerr=[lower, upper], fmt="none", ecolor="#444444",
                     elinewidth=1, capsize=3)
-        top = (part["mean"] + part["sd"]).max()
+        top = part["q75"].max()
         for xi, (m, row) in zip(x, part.iterrows()):
-            ax.text(xi, row["mean"] + row["sd"] + top * 0.03, f"{row['mean']:,.0f}",
+            ax.text(xi, row["q75"] + top * 0.03, f"{row['median']:,.0f}",
                     ha="center", va="bottom", fontsize=8, color=TEXT)
         ax.set_xticks(x, [MODEL_LABELS[m] for m in MODELS])
         ax.set_ylim(0, top * 1.18)
         ax.set_title(FUNCTION_LABELS[fn], fontsize=10)
         style_axes(ax)
-    axes[0].set_ylabel("Mean runtime (ms)")
-    fig.suptitle("Warm runtime at 100k rows (mean ± SD, 100 runs each)", fontsize=11, color=TEXT, y=0.99)
+    axes[0].set_ylabel("Median runtime (ms)")
+    fig.suptitle("Warm runtime at 100k rows (median of 100 runs, error bars show the middle 50% of runs)",
+                 fontsize=11, color=TEXT, y=0.99)
     fig.tight_layout()
     save(fig, "fig1_warm_runtime")
 
@@ -438,10 +451,10 @@ def fig_scaling(scaling_result):
                     linewidth=2, markersize=7, markeredgecolor="white", markeredgewidth=1.5)
         ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xticks([9000, 90000, 900000], ["9k", "90k", "900k"])
+        ax.set_xticks([9000, 90000, 900000], [SIZE_LABELS[sz] for sz in SIZES])
         ax.minorticks_off()
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}"))
-        ax.set_xlabel("Records processed")
+        ax.set_xlabel("Dataset size (rows)")
         ax.set_title(FUNCTION_LABELS[fn], fontsize=10)
         style_axes(ax)
     axes[0].set_ylabel("Median runtime (s, log scale)")
@@ -460,9 +473,9 @@ def fig_throughput(scaling_result):
         for i, m in enumerate(MODELS):
             part = tp[(tp["function"] == fn) & (tp["model"] == m)].set_index("size").loc[SIZES]
             ax.bar(x + (i - 1) * width, part["median"] / 1000, width=width - 0.02,
-                   color=COLORS[m], edgecolor="white", linewidth=1)
-        ax.set_xticks(x, ["10k", "100k", "1m"])
-        ax.set_xlabel("Dataset")
+                   color=COLORS[m], linewidth=0)
+        ax.set_xticks(x, [SIZE_LABELS[sz] for sz in SIZES])
+        ax.set_xlabel("Dataset size (rows)")
         ax.set_title(FUNCTION_LABELS[fn], fontsize=10)
         style_axes(ax)
     axes[0].set_ylabel("Median throughput\n(thousand records / s)")
@@ -480,10 +493,10 @@ def fig_cold(cold_result):
         x = np.arange(len(MODELS))
         w = 0.36
         ax.bar(x - w / 2, part["warm_mean_ms"], width=w - 0.02, color=[COLORS[m] for m in MODELS],
-               edgecolor="white", linewidth=1)
+               linewidth=0)
         cold_run = part["cold_mean_ms"] - part["init_mean_ms"]
         ax.bar(x + w / 2, cold_run, width=w - 0.02, color=[COLORS[m] for m in MODELS],
-               edgecolor="white", linewidth=1)
+               linewidth=0)
         ax.bar(x + w / 2, part["init_mean_ms"], bottom=cold_run, width=w - 0.02, color="white",
                edgecolor=[COLORS[m] for m in MODELS], hatch="////", linewidth=1)
         for xi, (_, row) in zip(x, part.iterrows()):
@@ -507,7 +520,7 @@ def fig_cold(cold_result):
 
 
 def fig_concurrency(conc_result):
-    rt = conc_result["runtime"]
+    rt = conc_result["runtime_warm"]
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.4))
     for ax, fn in zip(axes, FUNCTIONS):
         for m in MODELS:
@@ -517,12 +530,13 @@ def fig_concurrency(conc_result):
                         markeredgewidth=1.5, elinewidth=1, capsize=3)
         ax.set_xticks([1, 5, 10])
         ax.set_xlabel("Runs at the same time")
-        ax.set_ylim(bottom=0)
+        fn_rt = rt[rt["function"] == fn]
+        ax.set_ylim(0, (fn_rt["mean"] + fn_rt["sd"]).max() * 1.12)
         ax.set_title(FUNCTION_LABELS[fn], fontsize=10)
         style_axes(ax)
     axes[0].set_ylabel("Mean runtime (ms)")
     model_legend(fig)
-    fig.suptitle("Runtime under concurrency at 100k rows (mean ± SD, all runs incl. new containers)", fontsize=11, color=TEXT, y=1.1)
+    fig.suptitle("Runtime under concurrency at 100k rows (warm calls only, mean ± SD)", fontsize=11, color=TEXT, y=1.1)
     fig.tight_layout()
     save(fig, "fig6_concurrency")
 
@@ -531,6 +545,16 @@ def fig_concurrency(conc_result):
 
 def fmt_p(p):
     return "p < 0.001" if p < 0.001 else f"p = {p:.3f}"
+
+
+def fmt_test(r):
+    if r["verdict"] == "real difference":
+        claim = (f"{r['faster']} is {r['faster_pct']:.1f}% faster than {r['slower']} "
+                 f"({abs(r['diff']):,.0f} ms less)")
+    else:
+        claim = f"no clear difference ({abs(r['diff']):,.0f} ms apart)"
+    return (f"- {FUNCTION_LABELS[r['function']]}, {r['comparison']}: {claim}; t-test {fmt_p(r['p_value'])}, "
+            f"Mann-Whitney {fmt_p(r['p_mannwhitney'])}")
 
 
 def write_summary(failures, warm_r, scale_r, cold_r, conc_r, memory, correct):
@@ -568,36 +592,34 @@ def write_summary(failures, warm_r, scale_r, cold_r, conc_r, memory, correct):
         f"{FUNCTION_LABELS[fn]} " + ", ".join(f"{MODEL_LABELS[m]} {rt[(rt['function'] == fn) & (rt['model'] == m)]['median'].iloc[0]:,.0f}"
                                             for m in MODELS) for fn in FUNCTIONS + ["pipeline"]))
     L.append("")
-    L.append("Pairwise tests (Welch t-test on means, Mann-Whitney U on the distributions; Bonferroni threshold "
-             "p < 0.0167):")
+    L.append("Pairwise tests. Percentages always mean the faster model takes that much less time than the "
+             "slower one. A difference counts as real only when both the Welch t-test and the Mann-Whitney U "
+             "test pass the Bonferroni threshold (p < 0.0167):")
     for _, r in warm_r["tests"].iterrows():
-        sig = "significant" if r["significant_bonferroni"] else "not significant"
-        mw = "significant" if r["mw_significant_bonferroni"] else "not significant"
-        L.append(f"- {FUNCTION_LABELS[r['function']]}, {r['comparison']}: diff {r['diff']:+,.0f} ms "
-                 f"({r['diff_pct']:+.1f}%), t-test {fmt_p(r['p_value'])} {sig}; Mann-Whitney "
-                 f"{fmt_p(r['p_mannwhitney'])} {mw}")
+        L.append(fmt_test(r))
+    L.append("")
+    L.append("When quoting a single number in the report, use the median. Claude's Query mean (247 ms) is pulled "
+             "up by 3 slow runs; its median is 231 ms.")
     L.append("")
 
-    L.append("## RQ1 Scaling: 10k to 1m")
+    L.append("## RQ1 Scaling: 10k to 1M")
     for _, r in scale_r["growth"].iterrows():
         L.append(f"- {FUNCTION_LABELS[r['function']]} / {MODEL_LABELS[r['model']]}: median "
                  f"{r['median_10k_ms']:,.0f} ms at 10k, {r['median_100k_ms']:,.0f} ms at 100k, "
-                 f"{r['median_1m_ms']:,.0f} ms at 1m ({r['x_10k_to_1m']:.1f}x from 10k to 1m)")
+                 f"{r['median_1m_ms']:,.0f} ms at 1M ({r['x_10k_to_1m']:.1f}x from 10k to 1M)")
     if len(scale_r["outliers"]):
         L.append("")
         L.append("Outliers (more than 3x the median of their group). They stay in the warm stats above "
-                 "(that is why Claude Query has a high CV, its median is steady) and are left out of the 1m "
-                 "t-tests below. Low utilizedCPUs means the run was waiting, not working, so these look like "
+                 "(that is why Claude Query has a high CV, its median is steady) and are left out of the 1M "
+                 "tests below. Low utilizedCPUs means the run was waiting, not working, so these look like "
                  "AWS hiccups rather than the code:")
         for _, r in scale_r["outliers"].iterrows():
-            L.append(f"- {r['experiment']} round {r['round']}, {r['model']} {r['function']} {r['size']}: "
+            L.append(f"- {r['experiment']} round {r['round']}, {r['model']} {r['function']} {SIZE_LABELS[r['size']]}: "
                      f"{r['runtime_ms']:,.0f} ms (utilizedCPUs {r['utilizedCPUs']})")
     L.append("")
-    L.append("Pairwise Welch t-tests at 1m:")
+    L.append("Pairwise tests at 1M (same rules as above):")
     for _, r in scale_r["tests_1m"].iterrows():
-        sig = "significant" if r["significant_bonferroni"] else "not significant"
-        L.append(f"- {FUNCTION_LABELS[r['function']]}, {r['comparison']}: diff {r['diff']:+,.0f} ms "
-                 f"({r['diff_pct']:+.1f}%), {fmt_p(r['p_value'])}, {sig}")
+        L.append(fmt_test(r))
     L.append("")
 
     L.append("## RQ3 Cold starts")
@@ -624,7 +646,7 @@ def write_summary(failures, warm_r, scale_r, cold_r, conc_r, memory, correct):
 
     L.append("## Peak memory (fresh containers only)")
     for _, r in memory.iterrows():
-        L.append(f"- {FUNCTION_LABELS[r['function']]} / {MODEL_LABELS[r['model']]} at {r['size']}: "
+        L.append(f"- {FUNCTION_LABELS[r['function']]} / {MODEL_LABELS[r['model']]} at {SIZE_LABELS[r['size']]}: "
                  f"{r['mean']:.0f} MB average peak over {int(r['runs'])} fresh run(s)")
     L.append("")
     L.append("Note: Lambda reports peak memory per container, so a warm container keeps the highest value it "
@@ -669,6 +691,7 @@ def main():
         "11_cold_penalty": cold_r["penalty"],
         "12_cold_init_ttests": cold_r["init_tests"],
         "13_concurrency_runtime": conc_r["runtime"],
+        "13b_concurrency_runtime_warm_only": conc_r["runtime_warm"],
         "14_concurrency_turnaround_s": conc_r["turnaround"],
         "15_concurrency_new_containers": conc_r["new"],
         "16_concurrency_c1_vs_c10": conc_r["c1_vs_c10"],

@@ -1,10 +1,10 @@
-function,comparison,mean_a,mean_b,diff,diff_pct,t,p_value,significant_0.05,significant_bonferroni,median_a,median_b,p_mannwhitney,mw_significant_bonferroni,faster,metric
-transform,Claude vs ChatGPT,1595.46,1565.24,30.22,1.93069,2.80841,0.00633536,True,True,1588,1558.5,0.000559116,True,ChatGPT,runtime_ms at concurrency 10
-transform,Claude vs Gemini,1595.46,1347.92,247.54,18.3646,33.303,3.75687e-55,True,True,1588,1338.5,7.03109e-18,True,Gemini,runtime_ms at concurrency 10
-transform,ChatGPT vs Gemini,1565.24,1347.92,217.32,16.1226,19.957,2.53197e-32,True,True,1558.5,1338.5,1.28203e-17,True,Gemini,runtime_ms at concurrency 10
-load,Claude vs ChatGPT,1323.28,1278.96,44.32,3.46532,4.16356,7.10797e-05,True,True,1303,1280,0.00053114,True,ChatGPT,runtime_ms at concurrency 10
-load,Claude vs Gemini,1323.28,1218.56,104.72,8.59375,9.34352,3.90608e-15,True,True,1303,1207,5.40158e-13,True,Gemini,runtime_ms at concurrency 10
-load,ChatGPT vs Gemini,1278.96,1218.56,60.4,4.95667,6.2247,1.25279e-08,True,True,1280,1207,7.90166e-09,True,Gemini,runtime_ms at concurrency 10
-query,Claude vs ChatGPT,261.52,305.26,-43.74,-14.3288,-2.98579,0.00365419,True,True,224,281,1.27602e-08,True,Claude,runtime_ms at concurrency 10
-query,Claude vs Gemini,261.52,305.56,-44.04,-14.4129,-2.85727,0.00525592,True,True,224,278,3.02531e-08,True,Claude,runtime_ms at concurrency 10
-query,ChatGPT vs Gemini,305.26,305.56,-0.3,-0.0981804,-0.0231042,0.981615,False,False,281,278,0.0418537,False,ChatGPT,runtime_ms at concurrency 10
+function,comparison,mean_a,mean_b,diff,faster_pct,t,p_value,significant_0.05,significant_bonferroni,median_a,median_b,p_mannwhitney,mw_significant_bonferroni,faster,slower,verdict,metric
+transform,Claude vs ChatGPT,1595.46,1565.24,30.22,1.89412,2.80841,0.00633536,True,True,1588,1558.5,0.000559116,True,ChatGPT,Claude,real difference,runtime_ms at concurrency 10
+transform,Claude vs Gemini,1595.46,1347.92,247.54,15.5153,33.303,3.75687e-55,True,True,1588,1338.5,7.03109e-18,True,Gemini,Claude,real difference,runtime_ms at concurrency 10
+transform,ChatGPT vs Gemini,1565.24,1347.92,217.32,13.8841,19.957,2.53197e-32,True,True,1558.5,1338.5,1.28203e-17,True,Gemini,ChatGPT,real difference,runtime_ms at concurrency 10
+load,Claude vs ChatGPT,1323.28,1278.96,44.32,3.34925,4.16356,7.10797e-05,True,True,1303,1280,0.00053114,True,ChatGPT,Claude,real difference,runtime_ms at concurrency 10
+load,Claude vs Gemini,1323.28,1218.56,104.72,7.91367,9.34352,3.90608e-15,True,True,1303,1207,5.40158e-13,True,Gemini,Claude,real difference,runtime_ms at concurrency 10
+load,ChatGPT vs Gemini,1278.96,1218.56,60.4,4.72259,6.2247,1.25279e-08,True,True,1280,1207,7.90166e-09,True,Gemini,ChatGPT,real difference,runtime_ms at concurrency 10
+query,Claude vs ChatGPT,261.52,305.26,-43.74,14.3288,-2.98579,0.00365419,True,True,224,281,1.27602e-08,True,Claude,ChatGPT,real difference,runtime_ms at concurrency 10
+query,Claude vs Gemini,261.52,305.56,-44.04,14.4129,-2.85727,0.00525592,True,True,224,278,3.02531e-08,True,Claude,Gemini,real difference,runtime_ms at concurrency 10
+query,ChatGPT vs Gemini,305.26,305.56,-0.3,0.0981804,-0.0231042,0.981615,False,False,281,278,0.0418537,False,ChatGPT,Gemini,no clear difference,runtime_ms at concurrency 10
