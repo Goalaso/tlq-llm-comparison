@@ -2,7 +2,15 @@
 
 TCSS 562 term project. We compare ChatGPT, Claude and Gemini at writing serverless code. Each model writes the three functions of a Transform, Load, Query (TLQ) pipeline on AWS Lambda from single-shot prompts. We count how many prompt versions each function needs before every model's code runs and gives correct output, then benchmark the final code with SAAF.
 
-The full rules are in the TLQ LLM Testing Protocol doc. This README covers where things go in the repo.
+The rules, in short:
+
+- Every prompt version goes to all three models, through the API, with no system prompt, tools or conversation history. Only the first response is kept.
+- Each function is checked on the 10,000-row reference input: it **Runs** without error, its output is **Correct** against the reference, and it **Finishes** the 1,000,000-row input within Lambda's 900-second limit.
+- If any model fails a check, the prompt may be revised to clarify or add requirements, but never to name an algorithm or implementation. The new version is sent to all three models again.
+- Once a version passes for all three models, each model gets two more independent generations from it to measure consistency.
+- Phase 2 benchmarks the accepted functions under warm, scaling, concurrency and cold-start runs (`experiments.py`).
+
+The final report describes the method and results in full. This README covers where things go in the repo.
 
 ## Layout
 
